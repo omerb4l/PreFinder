@@ -133,16 +133,18 @@ export default function ForumScreen() {
     if (!user) return;
 
     const postRef = doc(db, 'forum_posts', postId);
-    const isLiked = likedBy && likedBy.includes(user.uid);
 
     try {
       await runTransaction(db, async (transaction) => {
         const postDoc = await transaction.get(postRef);
         if (!postDoc.exists()) return;
 
-        const currentLikesCount = postDoc.data().likesCount || 0;
+        // Decide from the server copy, not from the (possibly stale) list on screen,
+        // so a double tap or a slow snapshot can't skew likesCount.
+        const serverLikedBy: string[] = postDoc.data().likedBy || [];
+        const currentLikesCount = serverLikedBy.length;
 
-        if (isLiked) {
+        if (serverLikedBy.includes(user.uid)) {
           transaction.update(postRef, {
             likedBy: arrayRemove(user.uid),
             likesCount: Math.max(0, currentLikesCount - 1),

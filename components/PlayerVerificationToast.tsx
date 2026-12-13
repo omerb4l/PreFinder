@@ -1,5 +1,7 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, useWindowDimensions, Platform, ActivityIndicator } from 'react-native';
+import React, { useState, useEffect, useMemo } from 'react';
+
+const VERIFY_PROMPT_DELAY_MS = 2 * 60 * 1000;
+import { View, Text, StyleSheet, useWindowDimensions, Platform, ActivityIndicator, Alert } from 'react-native';
 import { Colors } from '@/constants/theme';
 import { Ionicons } from '@expo/vector-icons';
 import { auth, db } from '@/firebaseConfig';
@@ -11,7 +13,8 @@ import { AnimatedTouchable } from './AnimatedTouchable';
 export const PlayerVerificationToast = () => {
   const { width } = useWindowDimensions();
   const isWeb = Platform.OS === 'web' && width >= 768;
-  const [activeRequest, setActiveRequest] = useState<any>(null);
+  const [acceptedRequests, setAcceptedRequests] = useState<any[]>([]);
+  const [now, setNow] = useState(Date.now());
   const [playerName, setPlayerName] = useState('');
   const [loadingName, setLoadingName] = useState(false);
   const [processing, setProcessing] = useState(false);
@@ -32,20 +35,34 @@ export const PlayerVerificationToast = () => {
     );
 
     const unsubscribe = onSnapshot(q, (snapshot) => {
-      if (!snapshot.empty) {
-        // Display the first pending accepted request
-        const firstDoc = snapshot.docs[0];
-        setActiveRequest({ id: firstDoc.id, ...firstDoc.data() });
-      } else {
-        setActiveRequest(null);
-        setPlayerName('');
-      }
+      setAcceptedRequests(
+        snapshot.docs.map((d) => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }) }))
+      );
     }, (error) => {
       console.error('Error listening to accepted requests for toast:', error);
     });
 
     return () => unsubscribe();
   }, []);
+
+  // Re-check every 15s so a request becomes due without a new snapshot
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 15000);
+    return () => clearInterval(timer);
+  }, []);
+
+  // Asking "did they join?" the moment the leader accepts makes no sense: the player
+  // hasn't had time to enter the party code. Wait a couple of minutes after acceptance.
+  const activeRequest = useMemo(() => {
+    return acceptedRequests.find((r) => {
+      const acceptedMs = r.acceptedAt?.toMillis?.();
+      return acceptedMs === undefined || now - acceptedMs >= VERIFY_PROMPT_DELAY_MS;
+    }) ?? null;
+  }, [acceptedRequests, now]);
+
+  useEffect(() => {
+    if (!activeRequest) setPlayerName('');
+  }, [activeRequest]);
 
   // Sync animation states
   useEffect(() => {
@@ -61,7 +78,7 @@ export const PlayerVerificationToast = () => {
       });
       translateY.value = withTiming(50, { duration: 300 });
     }
-  }, [activeRequest]);
+  }, [activeRequest?.id]);
 
   // Fetch player details when active request changes
   useEffect(() => {
@@ -103,6 +120,9 @@ export const PlayerVerificationToast = () => {
       );
     } catch (err) {
       console.error('Error verifying presence from toast:', err);
+      const msg = 'İşlem kaydedilemedi. Lütfen tekrar deneyin.';
+      if (Platform.OS === 'web') window.alert(msg);
+      else Alert.alert('Hata', msg);
     } finally {
       setProcessing(false);
     }

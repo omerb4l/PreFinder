@@ -167,7 +167,6 @@ export default function DashboardScreen() {
       minRank={item.minRank}
       maxRank={item.maxRank}
       description={item.description}
-      rating="4.8"
       index={index}
       createdAt={item.createdAt}
     />
@@ -279,7 +278,7 @@ export default function DashboardScreen() {
             contentContainerStyle={[
               styles.contentPadding,
               isWeb && styles.webContentPadding,
-              lobbies.length === 0 && styles.emptyFlex,
+              filteredLobbies.length === 0 && styles.emptyFlex,
             ]}
             showsVerticalScrollIndicator={false}
           />

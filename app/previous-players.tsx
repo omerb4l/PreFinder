@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { View, Text, StyleSheet, ScrollView, Image, TouchableOpacity, TextInput, ActivityIndicator, Platform, useWindowDimensions, RefreshControl } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Image, TouchableOpacity, TextInput, ActivityIndicator, Platform, useWindowDimensions, RefreshControl, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Colors } from '@/constants/theme';
 import { Ionicons } from '@expo/vector-icons';
 import { auth, db } from '@/firebaseConfig';
+import { rateTeammate } from '@/services/matchService';
 import { collection, query, where, getDocs, doc, getDoc, updateDoc, addDoc, serverTimestamp } from 'firebase/firestore';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 
@@ -161,74 +162,27 @@ export default function PreviousPlayersScreen() {
       const match = matches.find(m => m.id === matchId);
       if (!match) return;
 
-      const isLeader = user.uid === match.leaderId;
-      const teammateId = match.teammateId;
+      await rateTeammate({
+        matchId,
+        raterId: user.uid,
+        leaderId: match.leaderId,
+        teammateId: match.teammateId,
+        teammateLabel: match.teammateRiotId || match.teammateName,
+        rating: state.rating,
+        note: state.note,
+      });
 
-      // 1. Update rated status in match_history
-      const matchRef = doc(db, 'match_history', matchId);
-      if (isLeader) {
-        await updateDoc(matchRef, {
-          leaderRated: true,
-          leaderRating: state.rating,
-          leaderNote: state.note.trim()
-        });
-      } else {
-        await updateDoc(matchRef, {
-          playerRated: true,
-          playerRating: state.rating,
-          playerNote: state.note.trim()
-        });
-      }
-
-      // 2. Fetch teammate profile to update stats & ratings
-      const teammateRef = doc(db, 'users', teammateId);
-      const teammateSnap = await getDoc(teammateRef);
-
-      if (teammateSnap.exists()) {
-        const tData = teammateSnap.data();
-        const currentCount = tData.ratingCount || 0;
-        const currentRating = tData.rating || 5.0;
-        const newCount = currentCount + 1;
-        const newRating = ((currentRating * currentCount + state.rating) / newCount).toFixed(1);
-
-        await updateDoc(teammateRef, {
-          rating: parseFloat(newRating),
-          ratingCount: newCount
-        });
-      }
-
-      // 3. Auto-report trigger if low rating or toxic comments
-      const trimmedNote = state.note.trim();
-      const isNegativeText = trimmedNote.toLowerCase().includes('toksik') || 
-                            trimmedNote.toLowerCase().includes('küfür') || 
-                            trimmedNote.toLowerCase().includes('troll') || 
-                            trimmedNote.toLowerCase().includes('feed');
-
-      if (state.rating <= 2 || isNegativeText) {
-        await addDoc(collection(db, 'reports'), {
-          reporterId: user.uid,
-          reportedRiotId: match.teammateRiotId || match.teammateName,
-          reason: state.rating <= 2 ? "Düşük Puanlı Oyuncu Değerlendirmesi" : "Değerlendirme Şikayeti (Yazılı)",
-          description: trimmedNote || `${state.rating} Yıldız Değerlendirmesi`,
-          videoLink: "",
-          evidenceImageBase64: null,
-          status: 'pending',
-          timestamp: serverTimestamp(),
-        });
-      }
-
-      if (Platform.OS === 'web') {
-        window.alert('Değerlendirmeniz başarıyla kaydedildi.');
-      }
+      if (Platform.OS === 'web') window.alert('Değerlendirmeniz başarıyla kaydedildi.');
+      else Alert.alert('Başarılı', 'Değerlendirmeniz başarıyla kaydedildi.');
 
       // Update state locally to hide rating inputs
       setMatches(prev => prev.map(m => m.id === matchId ? { ...m, alreadyRated: true } : m));
 
     } catch (error) {
       console.error('Error submitting teammate rating:', error);
-      if (Platform.OS === 'web') {
-        window.alert('Değerlendirme kaydedilirken bir hata oluştu.');
-      }
+      const msg = error instanceof Error && error.message ? error.message : 'Değerlendirme kaydedilirken bir hata oluştu.';
+      if (Platform.OS === 'web') window.alert(msg);
+      else Alert.alert('Hata', msg);
     } finally {
       setRatingStates(prev => ({
         ...prev,

@@ -4,7 +4,8 @@ import { Colors } from '@/constants/theme';
 import { Ionicons } from '@expo/vector-icons';
 import { VALORANT_RANKS, RankType } from '@/constants/ranks';
 import { auth, db } from '@/firebaseConfig';
-import { collection, addDoc, serverTimestamp, doc, getDoc, deleteDoc, query, where, getDocs, writeBatch, onSnapshot } from 'firebase/firestore';
+import { collection, addDoc, serverTimestamp, doc, getDoc, deleteDoc, query, where, onSnapshot } from 'firebase/firestore';
+import { closeLobby } from '@/services/matchService';
 import { ReportModal } from '@/components/ReportModal';
 import { useRouter } from 'expo-router';
 import Animated, { FadeInDown } from 'react-native-reanimated';
@@ -19,7 +20,6 @@ interface LobbyCardProps {
   minRank: RankType;
   maxRank: RankType;
   description?: string;
-  rating: string;
   avatarUrl?: string;
   index?: number;
   createdAt?: any;
@@ -34,7 +34,6 @@ export const LobbyCard = ({
   minRank,
   maxRank,
   description,
-  rating,
   avatarUrl,
   index,
   createdAt
@@ -43,12 +42,13 @@ export const LobbyCard = ({
   const { width } = useWindowDimensions();
   const isWeb = Platform.OS === 'web' && width >= 768;
   const [requestId, setRequestId] = useState<string | null>(null);
-  const [requestStatus, setRequestStatus] = useState<'pending' | 'accepted' | null>(null);
+  const [requestStatus, setRequestStatus] = useState<'pending' | 'accepted' | 'verified' | null>(null);
   const [isRequesting, setIsRequesting] = useState(false);
   const [isClosing, setIsClosing] = useState(false);
   const [cooldown, setCooldown] = useState(0);
   const [creatorName, setCreatorName] = useState('Yükleniyor...');
   const [creatorPhoto, setCreatorPhoto] = useState<string | null>(null);
+  const [creatorRating, setCreatorRating] = useState<string>('Yeni');
   const [reportModalVisible, setReportModalVisible] = useState(false);
   const [timeLeftStr, setTimeLeftStr] = useState<string>('');
 
@@ -95,6 +95,8 @@ export const LobbyCard = ({
           const data = userDoc.data();
           setCreatorName(data.username || 'Bilinmeyen');
           setCreatorPhoto(data.profilePicBase64 || null);
+          const count = Number(data.ratingCount) || 0;
+          setCreatorRating(count > 0 && data.rating ? Number(data.rating).toFixed(1) : 'Yeni');
         }
       } catch (error) {
         console.error('Error fetching creator data:', error);
@@ -112,14 +114,14 @@ export const LobbyCard = ({
       collection(db, 'requests'),
       where('lobbyId', '==', lobbyId),
       where('requesterId', '==', user.uid),
-      where('status', 'in', ['pending', 'accepted'])
+      where('status', 'in', ['pending', 'accepted', 'verified'])
     );
 
     const unsubscribe = onSnapshot(q, (snapshot) => {
       if (!snapshot.empty) {
         const docSnap = snapshot.docs[0];
         setRequestId(docSnap.id);
-        setRequestStatus(docSnap.data().status as 'pending' | 'accepted');
+        setRequestStatus(docSnap.data().status as 'pending' | 'accepted' | 'verified');
       } else {
         setRequestId(null);
         setRequestStatus(null);
@@ -137,8 +139,8 @@ export const LobbyCard = ({
     }
   }, [cooldown]);
 
-  const minRankInfo = VALORANT_RANKS[minRank];
-  const maxRankInfo = VALORANT_RANKS[maxRank];
+  const minRankInfo = VALORANT_RANKS[minRank] ?? VALORANT_RANKS.iron;
+  const maxRankInfo = VALORANT_RANKS[maxRank] ?? VALORANT_RANKS.radiant;
 
   const currentUser = auth.currentUser;
   const isOwnLobby = currentUser && currentUser.uid === creatorId;
@@ -156,18 +158,16 @@ export const LobbyCard = ({
     try {
       // Check user verificationStatus
       const userSnap = await getDoc(doc(db, 'users', currentUser.uid));
-      if (userSnap.exists()) {
-        const uData = userSnap.data();
-        if (uData.verificationStatus !== 'verified') {
-          setIsRequesting(false);
-          const alertMsg = "Lobilere katılmak için hesabınızın admin tarafından onaylanması gerekmektedir.";
-          if (Platform.OS === 'web') {
-            window.alert(alertMsg);
-          } else {
-            Alert.alert("Hata", alertMsg);
-          }
-          return;
+      const uData = userSnap.exists() ? userSnap.data() : {};
+      if (uData.verificationStatus !== 'verified') {
+        setIsRequesting(false);
+        const alertMsg = "Lobilere katılmak için hesabınızın admin tarafından onaylanması gerekmektedir.";
+        if (Platform.OS === 'web') {
+          window.alert(alertMsg);
+        } else {
+          Alert.alert("Hata", alertMsg);
         }
+        return;
       }
 
       await addDoc(collection(db, 'requests'), {
@@ -206,11 +206,11 @@ export const LobbyCard = ({
     const confirmClose = () => {
       return new Promise((resolve) => {
         if (Platform.OS === 'web') {
-          resolve(window.confirm('Bu lobiyi kapatmak istediğinize emin misiniz? Tüm gelen istekler de silinecektir.'));
+          resolve(window.confirm('Bu lobiyi kapatmak istediğinize emin misiniz? Bekleyen istekler silinecek.'));
         } else {
           Alert.alert(
             'Lobiyi Kapat',
-            'Bu lobiyi kapatmak istediğinize emin misiniz? Tüm gelen istekler de silinecektir.',
+            'Bu lobiyi kapatmak istediğinize emin misiniz? Bekleyen istekler silinecek.',
             [
               { text: 'Vazgeç', onPress: () => resolve(false), style: 'cancel' },
               { text: 'Lobiyi Kapat', onPress: () => resolve(true), style: 'destructive' },
@@ -225,17 +225,7 @@ export const LobbyCard = ({
 
     setIsClosing(true);
     try {
-      // 1. Delete associated requests
-      const q = query(collection(db, 'requests'), where('lobbyId', '==', lobbyId));
-      const querySnapshot = await getDocs(q);
-      const batch = writeBatch(db);
-      querySnapshot.forEach((requestDoc) => {
-        batch.delete(requestDoc.ref);
-      });
-      await batch.commit();
-
-      // 2. Delete the lobby itself
-      await deleteDoc(doc(db, 'lobbies', lobbyId));
+      await closeLobby(lobbyId, creatorId);
 
       if (Platform.OS === 'web') window.alert('Lobi başarıyla kapatıldı.');
     } catch (error) {
@@ -283,7 +273,7 @@ export const LobbyCard = ({
       );
     }
 
-    if (requestStatus === 'accepted') {
+    if (requestStatus === 'accepted' || requestStatus === 'verified') {
       return (
         <View style={[styles.actionButton, styles.acceptedBtn]}>
           <Text style={styles.acceptedBtnText}>Kabul Edildi</Text>
@@ -354,7 +344,7 @@ export const LobbyCard = ({
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.webIdText} numberOfLines={1} ellipsizeMode="tail">{creatorName}</Text>
-              <Text style={styles.webRatingText}>⭐ {rating}</Text>
+              <Text style={styles.webRatingText}>⭐ {creatorRating}</Text>
             </View>
           </TouchableOpacity>
 
@@ -412,7 +402,7 @@ export const LobbyCard = ({
             )}
           </View>
           <View style={styles.ratingBadge}>
-            <Text style={styles.ratingText}>⭐ {rating}</Text>
+            <Text style={styles.ratingText}>⭐ {creatorRating}</Text>
           </View>
         </TouchableOpacity>
 

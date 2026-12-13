@@ -7,6 +7,7 @@ import { PrimaryButton } from './PrimaryButton';
 import { VALORANT_RANKS, RankType } from '@/constants/ranks';
 import { auth, db } from '@/firebaseConfig';
 import { collection, addDoc, serverTimestamp, doc, getDoc } from 'firebase/firestore';
+import { userHasActiveLobby } from '@/services/matchService';
 
 // Order matters: index 0 = lowest, 8 = highest
 const RANK_KEYS: RankType[] = [
@@ -90,18 +91,23 @@ export const CreateLobbyModal = ({ isVisible, onClose }: CreateLobbyModalProps) 
     try {
       // Check user verificationStatus
       const userSnap = await getDoc(doc(db, 'users', user.uid));
-      if (userSnap.exists()) {
-        const uData = userSnap.data();
-        if (uData.verificationStatus !== 'verified') {
-          setPublishing(false);
-          const alertMsg = "Lobi kurmak için hesabınızın admin tarafından onaylanması gerekmektedir.";
-          if (Platform.OS === 'web') {
-            window.alert(alertMsg);
-          } else {
-            Alert.alert("Hata", alertMsg);
-          }
-          return;
+      const uData = userSnap.exists() ? userSnap.data() : {};
+      if (uData.verificationStatus !== 'verified') {
+        setPublishing(false);
+        const alertMsg = "Lobi kurmak için hesabınızın admin tarafından onaylanması gerekmektedir.";
+        if (Platform.OS === 'web') {
+          window.alert(alertMsg);
+        } else {
+          Alert.alert("Hata", alertMsg);
         }
+        return;
+      }
+
+      // One open lobby per user, checked here so every entry point (desktop button,
+      // mobile tab) obeys the rule.
+      if (await userHasActiveLobby(user.uid)) {
+        setErrorMsg('Zaten aktif bir lobiniz var. Yeni lobi kurmadan önce mevcut lobinizi kapatın.');
+        return;
       }
 
       await addDoc(collection(db, 'lobbies'), {

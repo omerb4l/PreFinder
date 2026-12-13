@@ -1,7 +1,6 @@
-import { auth } from '@/firebaseConfig';
-
 const GEMINI_API_KEY = process.env.EXPO_PUBLIC_GEMINI_API_KEY;
 const MODEL_NAME = 'gemini-2.5-flash';
+const MAX_HISTORY_MESSAGES = 20;
 
 // System prompt explaining PreFinder's pages, features and navigation
 const SYSTEM_PROMPT = `
@@ -38,14 +37,21 @@ export const sendMessageToGemini = async (
 ): Promise<string> => {
   if (!GEMINI_API_KEY) {
     console.warn('Gemini API key is missing. Please check your EXPO_PUBLIC_GEMINI_API_KEY in .env');
-    return 'Lütfen geliştiriciye bildirin: `.env` dosyasında `EXPO_PUBLIC_GEMINI_API_KEY` yapılandırılmamış. Bu yüzden AI Chatbot şu anda yanıt veremiyor.';
+    return 'Yapay zeka asistanı henüz yapılandırılmadı (EXPO_PUBLIC_GEMINI_API_KEY eksik). Lütfen geliştiriciye bildirin.';
   }
 
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL_NAME}:generateContent?key=${GEMINI_API_KEY}`;
 
+  // Gemini expects the conversation to open with a user turn, so drop the local greeting
+  // bubbles at the start, and only send the recent part of the chat to keep requests small.
+  const firstUserIndex = history.findIndex(msg => msg.role === 'user');
+  const trimmedHistory = (firstUserIndex === -1 ? [] : history.slice(firstUserIndex)).slice(-MAX_HISTORY_MESSAGES);
+  const startIndex = trimmedHistory.findIndex(msg => msg.role === 'user');
+  const safeHistory = startIndex === -1 ? [] : trimmedHistory.slice(startIndex);
+
   // Build content array matching Gemini's multi-turn structure
   const contents = [
-    ...history.map(msg => ({
+    ...safeHistory.map(msg => ({
       role: msg.role === 'user' ? 'user' : 'model',
       parts: msg.parts,
     })),
@@ -94,7 +100,10 @@ export const sendMessageToGemini = async (
           return 'Şu anda Gemini API sunucularında aşırı yoğunluk yaşanıyor. Lütfen birkaç saniye sonra tekrar deneyin.';
         }
 
-        throw new Error(`Gemini API HTTP error: ${response.status}`);
+        // 4xx errors (bad key, bad request, quota) won't fix themselves: stop retrying.
+        return response.status === 429
+          ? 'Yapay zeka asistanı şu anda istek sınırına ulaştı. Lütfen biraz sonra tekrar deneyin.'
+          : 'Yapay zeka asistanı şu anda yanıt veremiyor. Lütfen daha sonra tekrar deneyin.';
       }
 
       const data = await response.json();

@@ -21,60 +21,110 @@ service cloud.firestore {
     }
 
     // --- USERS COLLECTION ---
+    // Only an admin may change role / ban / verification. Without these checks any user
+    // could make themselves admin, mark themselves verified or lift their own ban.
     match /users/{userId} {
       // Anyone authenticated can read user profiles (so they can see usernames, ranks, etc.)
       allow read: if isAuthenticated();
-      // Users can only create or edit their own profile
-      allow create: if isAuthenticated() && request.auth.uid == userId;
-      allow update: if isOwner(userId) || isAdmin() || (
-        isAuthenticated() &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lobbiesJoined']) &&
-        request.resource.data.lobbiesJoined == resource.data.get('lobbiesJoined', 0) + 1
-      );
+      // Users can only create their own profile, and never as admin / verified / banned
+      allow create: if isOwner(userId) &&
+        !request.resource.data.keys().hasAny(['role', 'isBanned', 'bannedAt']) &&
+        request.resource.data.get('verificationStatus', 'none') in ['none', 'pending'];
+      allow update: if isAdmin() ||
+        // Owner edits their own profile; may only (re)submit verification as 'pending'
+        (isOwner(userId) &&
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'isBanned', 'bannedAt']) &&
+          (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['verificationStatus']) ||
+            request.resource.data.verificationStatus == 'pending')) ||
+        // Lobby leader confirms a player showed up
+        (isAuthenticated() &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lobbiesJoined']) &&
+          request.resource.data.lobbiesJoined == resource.data.get('lobbiesJoined', 0) + 1) ||
+        // A teammate leaves one rating (1-5 stars) after a match
+        (isAuthenticated() && request.auth.uid != userId &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['rating', 'ratingCount']) &&
+          request.resource.data.ratingCount == resource.data.get('ratingCount', 0) + 1 &&
+          request.resource.data.rating >= 1 && request.resource.data.rating <= 5);
       // Only admins can delete users
       allow delete: if isAdmin();
     }
 
     // --- LOBBIES COLLECTION ---
     match /lobbies/{lobbyId} {
-      // Authenticated users can read and create lobbies
-      allow read, create: if isAuthenticated();
-      // Lobbies can be updated/deleted by authenticated users (you can restrict to creatorId in the future)
-      allow update, delete: if isAuthenticated();
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && request.resource.data.creatorId == request.auth.uid;
+      // Only the creator (or an admin) can edit or close a lobby. The one exception is the
+      // 'statsCounted' flag, which the creator sets while verifying a player.
+      allow update: if isAdmin() || (isAuthenticated() && resource.data.creatorId == request.auth.uid &&
+        request.resource.data.creatorId == resource.data.creatorId);
+      allow delete: if isAdmin() || (isAuthenticated() && resource.data.creatorId == request.auth.uid);
     }
 
     // --- REQUESTS (and MESSAGES) ---
+    function isRequestParty(data) {
+      return isAuthenticated() && (request.auth.uid == data.requesterId || request.auth.uid == data.receiverId);
+    }
+
     match /requests/{requestId} {
-      // Requests can be read/written by authenticated users
-      allow read, write: if isAuthenticated();
-      
+      allow read: if isRequestParty(resource.data) || isAdmin();
+      // Only the requester can open a join request, and it always starts as 'pending'
+      allow create: if isAuthenticated() &&
+        request.resource.data.requesterId == request.auth.uid &&
+        request.resource.data.status == 'pending';
+      // Either side may update (leader accepts/rejects/verifies), but the parties can't be swapped
+      allow update: if isRequestParty(resource.data) &&
+        request.resource.data.requesterId == resource.data.requesterId &&
+        request.resource.data.receiverId == resource.data.receiverId &&
+        request.resource.data.lobbyId == resource.data.lobbyId;
+      allow delete: if isRequestParty(resource.data) || isAdmin();
+
       match /messages/{messageId} {
-        allow read, write: if isAuthenticated();
+        function parentRequest() {
+          return get(/databases/$(database)/documents/requests/$(requestId)).data;
+        }
+        allow read: if isRequestParty(parentRequest());
+        allow create: if isRequestParty(parentRequest()) && request.resource.data.senderId == request.auth.uid;
+        allow update, delete: if false;
       }
     }
 
     // --- REPORTS ---
     match /reports/{reportId} {
-      // Any authenticated user can create reports
-      allow create: if isAuthenticated();
+      // Any authenticated user can create reports in their own name
+      allow create: if isAuthenticated() && request.resource.data.reporterId == request.auth.uid;
       // Only admins can read, update, or delete reports
       allow read, update, delete: if isAdmin();
     }
 
     // --- FORUM POSTS & COMMENTS ---
     match /forum_posts/{postId} {
-      allow read, create: if isAuthenticated();
-      allow update, delete: if isAuthenticated();
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && request.resource.data.authorId == request.auth.uid;
+      // Author (or admin) can edit/delete. Others may only touch like / comment counters.
+      allow update: if isAdmin() ||
+        (isAuthenticated() && resource.data.authorId == request.auth.uid &&
+          request.resource.data.authorId == resource.data.authorId) ||
+        (isAuthenticated() &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likedBy', 'likesCount', 'commentsCount']));
+      allow delete: if isAdmin() || (isAuthenticated() && resource.data.authorId == request.auth.uid);
     }
 
     match /forum_comments/{commentId} {
-      allow read, create: if isAuthenticated();
-      allow update, delete: if isAuthenticated();
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && request.resource.data.authorId == request.auth.uid;
+      allow update, delete: if isAdmin() || (isAuthenticated() && resource.data.authorId == request.auth.uid);
     }
 
     // --- MATCH HISTORY ---
     match /match_history/{matchId} {
-      allow read, create, update: if isAuthenticated();
+      allow read: if isAuthenticated();
+      // Created by the lobby leader when confirming a player
+      allow create: if isAuthenticated() && request.resource.data.leaderId == request.auth.uid;
+      // Only the two players in the match can rate it
+      allow update: if isAuthenticated() &&
+        (request.auth.uid == resource.data.leaderId || request.auth.uid == resource.data.playerId) &&
+        request.resource.data.leaderId == resource.data.leaderId &&
+        request.resource.data.playerId == resource.data.playerId;
       allow delete: if isAdmin();
     }
   }
