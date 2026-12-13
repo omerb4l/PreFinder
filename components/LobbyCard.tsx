@@ -1,14 +1,25 @@
 import React, { useState, useEffect } from 'react';
-import { View, StyleSheet, TouchableOpacity, Image, useWindowDimensions, Platform, Alert, ActivityIndicator } from 'react-native';
+import { View, StyleSheet, useWindowDimensions } from 'react-native';
 import { Text } from '@/components/ui/AppText';
-import { Colors } from '@/constants/theme';
+import { Colors, Radius } from '@/constants/theme';
+import { Avatar, Badge, Button } from '@/components/ui/kit';
+import { PressableScale } from '@/components/ui/PressableScale';
+import { confirmAsync, notify } from '@/components/ui/dialogs';
 import { Ionicons } from '@expo/vector-icons';
-import { VALORANT_RANKS, RankType } from '@/constants/ranks';
+import { RankType } from '@/constants/ranks';
 import { auth, db } from '@/firebaseConfig';
 import { collection, addDoc, serverTimestamp, doc, getDoc, deleteDoc, query, where, onSnapshot } from 'firebase/firestore';
 import { closeLobby } from '@/services/matchService';
 import { useRouter } from 'expo-router';
 import { RankLadder } from '@/components/RankLadder';
+
+const ROLE_LABELS: Record<string, string> = {
+  entry: 'Düellocu',
+  sentinel: 'Gözcü',
+  initiator: 'Öncü',
+  smoke: 'Kontrol uzmanı',
+  any: 'Fark etmez',
+};
 
 interface LobbyCardProps {
   lobbyId: string;
@@ -141,8 +152,7 @@ export const LobbyCard = ({
 
   const handleSendRequest = async () => {
     if (!currentUser) {
-      if (Platform.OS === 'web') window.alert('İstek göndermek için giriş yapmalısınız.');
-      else Alert.alert('Hata', 'İstek göndermek için giriş yapmalısınız.');
+      notify('İstek göndermek için giriş yapmalısınız.', 'Hata');
       return;
     }
 
@@ -155,12 +165,7 @@ export const LobbyCard = ({
       const uData = userSnap.exists() ? userSnap.data() : {};
       if (uData.verificationStatus !== 'verified') {
         setIsRequesting(false);
-        const alertMsg = "Lobilere katılmak için hesabınızın admin tarafından onaylanması gerekmektedir.";
-        if (Platform.OS === 'web') {
-          window.alert(alertMsg);
-        } else {
-          Alert.alert("Hata", alertMsg);
-        }
+        notify('Lobilere katılmak için hesabının admin tarafından onaylanması gerekiyor.', 'Onay bekleniyor');
         return;
       }
 
@@ -173,8 +178,7 @@ export const LobbyCard = ({
       });
     } catch (error) {
       console.error('Error sending request:', error);
-      if (Platform.OS === 'web') window.alert('İstek gönderilemedi.');
-      else Alert.alert('Hata', 'İstek gönderilemedi.');
+      notify('İstek gönderilemedi.', 'Hata');
     } finally {
       setIsRequesting(false);
     }
@@ -189,44 +193,23 @@ export const LobbyCard = ({
       setCooldown(10); // 10 second cooldown
     } catch (error) {
       console.error('Error canceling request:', error);
-      if (Platform.OS === 'web') window.alert('İstek iptal edilemedi.');
-      else Alert.alert('Hata', 'İstek iptal edilemedi.');
+      notify('İstek iptal edilemedi.', 'Hata');
     } finally {
       setIsRequesting(false);
     }
   };
 
   const handleCloseLobby = async () => {
-    const confirmClose = () => {
-      return new Promise((resolve) => {
-        if (Platform.OS === 'web') {
-          resolve(window.confirm('Bu lobiyi kapatmak istediğinize emin misiniz? Bekleyen istekler silinecek.'));
-        } else {
-          Alert.alert(
-            'Lobiyi Kapat',
-            'Bu lobiyi kapatmak istediğinize emin misiniz? Bekleyen istekler silinecek.',
-            [
-              { text: 'Vazgeç', onPress: () => resolve(false), style: 'cancel' },
-              { text: 'Lobiyi Kapat', onPress: () => resolve(true), style: 'destructive' },
-            ]
-          );
-        }
-      });
-    };
-
-    const confirmed = await confirmClose();
+    const confirmed = await confirmAsync('Lobiyi kapat', 'Bu lobiyi kapatmak istediğine emin misin? Bekleyen istekler silinecek.', 'Lobiyi kapat', true);
     if (!confirmed) return;
 
     setIsClosing(true);
     try {
       await closeLobby(lobbyId, creatorId);
 
-      if (Platform.OS === 'web') window.alert('Lobi başarıyla kapatıldı.');
     } catch (error) {
       console.error('Error closing lobby:', error);
-      const msg = 'Lobi kapatılamadı. Lütfen tekrar deneyin.';
-      if (Platform.OS === 'web') window.alert(msg);
-      else Alert.alert('Hata', msg);
+      notify('Lobi kapatılamadı. Tekrar dene.', 'Hata');
     } finally {
       setIsClosing(false);
     }
@@ -234,94 +217,49 @@ export const LobbyCard = ({
 
   const isExpired = timeLeftStr === 'Süresi doldu';
   const lookingFor = `${missingPlayers} kişi`;
-  const rolesText = roles.length ? roles.join(', ') : 'Rol fark etmez';
+  const rolesText = roles.length && !roles.includes('any') ? roles.map(r => ROLE_LABELS[r] ?? r).join(', ') : 'Rol fark etmez';
   const openProfile = () => router.push({ pathname: '/profile', params: { targetUserId: creatorId } });
 
-  const renderActionButton = () => {
+  const renderActionButton = (full: boolean) => {
     if (isOwnLobby) {
-      return (
-        <TouchableOpacity style={[styles.action, styles.actionOutline]} onPress={handleCloseLobby} disabled={isClosing}>
-          {isClosing ? (
-            <ActivityIndicator size="small" color={Colors.primary} />
-          ) : (
-            <Text style={styles.actionOutlineText}>Lobiyi kapat</Text>
-          )}
-        </TouchableOpacity>
-      );
+      return <Button title="Lobiyi kapat" variant="secondary" size="sm" full={full} loading={isClosing} onPress={handleCloseLobby} />;
     }
-
     if (requestStatus === 'accepted' || requestStatus === 'verified') {
-      return (
-        <View style={[styles.action, styles.actionAccepted]}>
-          <Ionicons name="checkmark" size={16} color={Colors.success} />
-          <Text style={styles.actionAcceptedText}>Kabul edildi</Text>
-        </View>
-      );
+      return <Badge label="Kabul edildi" tone="success" icon="checkmark" />;
     }
-
     if (isExpired) {
-      return (
-        <View style={[styles.action, styles.actionMuted]}>
-          <Text style={styles.actionMutedText}>Süresi doldu</Text>
-        </View>
-      );
+      return <Badge label="Süresi doldu" />;
     }
-
     if (requestId && requestStatus === 'pending') {
-      return (
-        <TouchableOpacity style={[styles.action, styles.actionOutline]} onPress={handleCancelRequest} disabled={isRequesting}>
-          {isRequesting ? (
-            <ActivityIndicator size="small" color={Colors.primary} />
-          ) : (
-            <Text style={styles.actionOutlineText}>İsteği geri al</Text>
-          )}
-        </TouchableOpacity>
-      );
+      return <Button title="İsteği geri al" variant="secondary" size="sm" full={full} loading={isRequesting} onPress={handleCancelRequest} />;
     }
-
     if (cooldown > 0) {
-      return (
-        <View style={[styles.action, styles.actionMuted]}>
-          <Text style={styles.actionMutedText}>{cooldown} sn bekle</Text>
-        </View>
-      );
+      return <Button title={`${cooldown} sn bekle`} variant="ghost" size="sm" full={full} disabled onPress={() => {}} />;
     }
-
-    return (
-      <TouchableOpacity style={[styles.action, styles.actionSolid]} onPress={handleSendRequest} disabled={isRequesting}>
-        {isRequesting ? (
-          <ActivityIndicator size="small" color={Colors.background} />
-        ) : (
-          <Text style={styles.actionSolidText}>Katılmak istiyorum</Text>
-        )}
-      </TouchableOpacity>
-    );
+    return <Button title="Katılmak istiyorum" size="sm" full={full} loading={isRequesting} onPress={handleSendRequest} />;
   };
 
-  const avatar = (size: number) => (
-    <View style={[styles.avatar, { width: size, height: size, borderRadius: size / 2 }]}>
-      {creatorPhoto ? (
-        <Image source={{ uri: `data:image/jpeg;base64,${creatorPhoto}` }} style={{ width: size, height: size }} />
-      ) : (
-        <Ionicons name="person" size={size * 0.5} color={Colors.gray} />
-      )}
-    </View>
-  );
-
   const leader = (
-    <TouchableOpacity style={styles.leader} onPress={openProfile} accessibilityRole="link">
-      {avatar(isWide ? 36 : 40)}
+    <PressableScale style={styles.leader} onPress={openProfile} accessibilityRole="link" scaleTo={0.98}>
+      <Avatar base64={creatorPhoto} size={isWide ? 38 : 42} name={creatorName} />
       <View style={{ flex: 1, minWidth: 0 }}>
         <View style={styles.leaderNameRow}>
           <Text style={styles.leaderName} numberOfLines={1}>{creatorName}</Text>
-          {isOwnLobby && <Text style={styles.ownTag}>Senin lobin</Text>}
+          {isOwnLobby && <Badge label="Senin lobin" tone="primary" />}
         </View>
         <View style={styles.ratingRow}>
           <Ionicons name="star" size={12} color={creatorRating === 'Yeni' ? Colors.gray : Colors.primary} />
           <Text style={styles.ratingText}>{creatorRating === 'Yeni' ? 'Henüz puan yok' : creatorRating}</Text>
         </View>
       </View>
-    </TouchableOpacity>
+    </PressableScale>
+  );
+
+  const time = (
+    <View style={styles.timeRow}>
+      <Ionicons name="time-outline" size={14} color={isExpired ? Colors.gray : Colors.text} />
+      <Text style={[styles.timeText, isExpired && { color: Colors.gray }]}>{timeLeftStr}</Text>
+    </View>
   );
 
   if (isWide) {
@@ -330,7 +268,7 @@ export const LobbyCard = ({
         <View style={{ flex: 2.2, minWidth: 0 }}>{leader}</View>
         <View style={{ flex: 1.3, minWidth: 0 }}>
           <Text style={styles.cellStrong} numberOfLines={1}>{gameMode}</Text>
-          <Text style={styles.cellMuted}>{lookingFor}</Text>
+          <Text style={styles.cellMuted}>{lookingFor} aranıyor</Text>
         </View>
         <View style={{ flex: 2.4, minWidth: 0 }}>
           <RankLadder minRank={minRank} maxRank={maxRank} compact />
@@ -340,28 +278,28 @@ export const LobbyCard = ({
           {!!description && <Text style={styles.cellMuted} numberOfLines={1}>{description}</Text>}
         </View>
         <View style={styles.rowEnd}>
-          <Text style={[styles.timeText, isExpired && { color: Colors.gray }]}>{timeLeftStr}</Text>
-          {renderActionButton()}
+          {time}
+          {renderActionButton(false)}
         </View>
       </View>
     );
   }
 
   return (
-    <View style={[styles.card, isOwnLobby && styles.rowOwn]}>
+    <View style={[styles.card, isOwnLobby && styles.cardOwn]}>
       <View style={styles.cardTop}>
         {leader}
-        <Text style={[styles.timeText, isExpired && { color: Colors.gray }]}>{timeLeftStr}</Text>
+        {time}
       </View>
-      <Text style={styles.cardTitle}>
-        {gameMode}, {lookingFor} aranıyor
-      </Text>
-      <Text style={styles.cellText} numberOfLines={1}>{rolesText}</Text>
-      {!!description && <Text style={styles.cardDescription} numberOfLines={2}>{description}</Text>}
+      <View style={styles.cardBody}>
+        <Text style={styles.cardTitle}>{gameMode}</Text>
+        <Text style={styles.cellText}>{lookingFor} aranıyor. {rolesText}</Text>
+        {!!description && <Text style={styles.cardDescription} numberOfLines={2}>{description}</Text>}
+      </View>
       <View style={styles.cardLadder}>
         <RankLadder minRank={minRank} maxRank={maxRank} compact />
       </View>
-      {renderActionButton()}
+      {renderActionButton(true)}
     </View>
   );
 };
@@ -373,149 +311,34 @@ const styles = StyleSheet.create({
     gap: 16,
     paddingHorizontal: 20,
     paddingVertical: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
+    borderTopWidth: 1,
+    borderTopColor: Colors.border,
   },
-  rowOwn: {
-    borderLeftWidth: 3,
-    borderLeftColor: Colors.primary,
-  },
-  rowEnd: {
-    width: 168,
-    alignItems: 'flex-end',
-    gap: 8,
-  },
-  leader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    flex: 1,
-    minWidth: 0,
-  },
-  leaderNameRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  leaderName: {
-    color: Colors.text,
-    fontSize: 16,
-    fontWeight: '600',
-    flexShrink: 1,
-  },
-  ownTag: {
-    color: Colors.primary,
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  ratingRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    marginTop: 2,
-  },
-  ratingText: {
-    color: Colors.gray,
-    fontSize: 13,
-  },
-  avatar: {
-    backgroundColor: Colors.background,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-  },
-  cellStrong: {
-    color: Colors.text,
-    fontSize: 15,
-    fontWeight: '600',
-  },
-  cellText: {
-    color: Colors.text,
-    fontSize: 14,
-  },
-  cellMuted: {
-    color: Colors.gray,
-    fontSize: 13,
-    marginTop: 2,
-  },
-  timeText: {
-    color: Colors.text,
-    fontSize: 13,
-    fontWeight: '500',
-  },
-  action: {
-    height: 36,
-    minWidth: 120,
-    paddingHorizontal: 14,
-    borderRadius: 6,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-  },
-  actionSolid: {
-    backgroundColor: Colors.primary,
-  },
-  actionSolidText: {
-    color: Colors.background,
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  actionOutline: {
-    borderWidth: 1,
-    borderColor: Colors.border,
-  },
-  actionOutlineText: {
-    color: Colors.text,
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  actionAccepted: {
-    borderWidth: 1,
-    borderColor: Colors.success,
-  },
-  actionAcceptedText: {
-    color: Colors.success,
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  actionMuted: {
-    backgroundColor: Colors.background,
-  },
-  actionMutedText: {
-    color: Colors.gray,
-    fontSize: 14,
-    fontWeight: '500',
-  },
+  rowOwn: { backgroundColor: Colors.primarySoft },
+  rowEnd: { width: 168, alignItems: 'flex-end', gap: 8 },
+  leader: { flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1, minWidth: 0 },
+  leaderNameRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
+  leaderName: { color: Colors.text, fontSize: 15, fontWeight: '600', flexShrink: 1 },
+  ratingRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 },
+  ratingText: { color: Colors.gray, fontSize: 13 },
+  cellStrong: { color: Colors.text, fontSize: 15, fontWeight: '600' },
+  cellText: { color: Colors.text, fontSize: 14, lineHeight: 20 },
+  cellMuted: { color: Colors.gray, fontSize: 13, marginTop: 2 },
+  timeRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  timeText: { color: Colors.text, fontSize: 13, fontWeight: '500', fontVariant: ['tabular-nums'] },
   card: {
     backgroundColor: Colors.surface,
+    borderRadius: Radius.lg,
     borderWidth: 1,
     borderColor: Colors.border,
-    borderRadius: 8,
     padding: 16,
-    marginBottom: 12,
-    gap: 6,
+    gap: 14,
+    marginTop: 12,
   },
-  cardTop: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 12,
-    marginBottom: 8,
-  },
-  cardTitle: {
-    color: Colors.text,
-    fontSize: 17,
-    fontWeight: '600',
-  },
-  cardDescription: {
-    color: Colors.gray,
-    fontSize: 14,
-    lineHeight: 20,
-  },
-  cardLadder: {
-    marginTop: 8,
-    marginBottom: 12,
-  },
+  cardOwn: { borderColor: Colors.primary, backgroundColor: Colors.primarySoft },
+  cardTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  cardBody: { gap: 4 },
+  cardTitle: { color: Colors.text, fontSize: 20, fontWeight: '700' },
+  cardDescription: { color: Colors.gray, fontSize: 14, lineHeight: 20 },
+  cardLadder: { paddingVertical: 2 },
 });

@@ -1,8 +1,15 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { View, StyleSheet, TouchableOpacity, FlatList, Image, ActivityIndicator, KeyboardAvoidingView, Platform, useWindowDimensions, Alert } from 'react-native';
+import { View, StyleSheet, FlatList, Image, KeyboardAvoidingView, Platform } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { Text, TextInput } from '@/components/ui/AppText';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Colors } from '@/constants/theme';
+import { Colors, MaxWidth, Radius } from '@/constants/theme';
+import { VALORANT_RANKS } from '@/constants/ranks';
+import { Avatar, Button, EmptyState, IconButton, Loading, StackHeader } from '@/components/ui/kit';
+import { PressableScale } from '@/components/ui/PressableScale';
+import { Motion } from '@/components/ui/motion';
+import { useLayout } from '@/components/ui/useLayout';
+import { notify } from '@/components/ui/dialogs';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { auth, db } from '@/firebaseConfig';
@@ -34,8 +41,7 @@ interface ForumComment {
 export default function PostDetailScreen() {
   const router = useRouter();
   const { postId } = useLocalSearchParams<{ postId: string }>();
-  const { width } = useWindowDimensions();
-  const isWeb = Platform.OS === 'web' && width >= 768;
+  const { gutter } = useLayout();
 
   const [post, setPost] = useState<ForumPost | null>(null);
   const [comments, setComments] = useState<ForumComment[]>([]);
@@ -276,9 +282,8 @@ export default function PostDetailScreen() {
       });
     } catch (error) {
       console.error("Comment submission failed:", error);
-      const errMsg = 'Yorum gönderilirken bir hata oluştu.';
-      if (Platform.OS === 'web') window.alert(errMsg);
-      else Alert.alert('Hata', errMsg);
+      setNewComment(text);
+      notify('Yorum gönderilemedi. Tekrar dene.', 'Hata');
     }
   };
 
@@ -298,472 +303,152 @@ export default function PostDetailScreen() {
     return `${diffDays} gün önce`;
   };
 
+  const rankName = (rank?: string) => (rank && (VALORANT_RANKS as any)[rank]?.name) || 'Rütbe yok';
+  const goBack = () => (router.canGoBack() ? router.back() : router.replace('/forum'));
+
   if (loading) {
     return (
-      <SafeAreaView style={styles.safeArea}>
-        <View style={styles.centerContainer}>
-          <ActivityIndicator size="large" color={Colors.primary} />
-        </View>
-      </SafeAreaView>
+      <View style={styles.root}>
+        <StackHeader title="Konu" onBack={goBack} />
+        <Loading />
+      </View>
     );
   }
 
   if (!post) {
     return (
-      <SafeAreaView style={styles.safeArea}>
-        <View style={styles.header}>
-          <TouchableOpacity style={styles.backButton} onPress={() => router.back()}>
-            <Ionicons name="arrow-back" size={24} color={Colors.text} />
-          </TouchableOpacity>
-          <Text style={styles.headerTitle}>Detaylar</Text>
-          <View style={{ width: 40 }} />
-        </View>
-        <View style={styles.centerContainer}>
-          <Ionicons name="alert-circle-outline" size={48} color={Colors.danger} />
-          <Text style={styles.errorText}>Gönderi bulunamadı veya silinmiş olabilir.</Text>
-        </View>
-      </SafeAreaView>
+      <View style={styles.root}>
+        <StackHeader title="Konu" onBack={goBack} />
+        <EmptyState icon="alert-circle-outline" title="Konu bulunamadı" body="Silinmiş ya da taşınmış olabilir." action={<Button title="Foruma dön" variant="secondary" onPress={goBack} />} />
+      </View>
     );
   }
 
-  const isLiked = post.likedBy && auth.currentUser && post.likedBy.includes(auth.currentUser.uid);
-  const postAuthorProfile = profiles[post.authorId];
-  const postAuthorAvatar = postAuthorProfile?.profilePicBase64;
-  const postAuthorRank = postAuthorProfile?.rank || 'Derecesiz';
+  const isLiked = !!(post.likedBy && auth.currentUser && post.likedBy.includes(auth.currentUser.uid));
+  const authorProfile = profiles[post.authorId];
+  const toProfile = (uid: string) => router.push({ pathname: '/profile', params: { targetUserId: uid } });
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <KeyboardAvoidingView 
-        style={{ flex: 1 }} 
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 0}
-      >
-        {/* Header */}
-        <View style={[styles.header, isWeb && styles.webHeader]}>
-          <TouchableOpacity style={styles.backButton} onPress={() => router.back()}>
-            <Ionicons name="arrow-back" size={24} color={Colors.text} />
-          </TouchableOpacity>
-          <Text style={styles.headerTitle}>Konu Detayı</Text>
-          <View style={{ width: 40 }} />
-        </View>
-
+    <View style={styles.root}>
+      <StackHeader title={post.category} onBack={goBack} />
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <FlatList
           data={comments}
           keyExtractor={(item) => item.id}
-          contentContainerStyle={[styles.scrollContainer, isWeb && styles.webScrollContainer]}
+          contentContainerStyle={[styles.content, { paddingHorizontal: gutter }]}
           showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
           ListHeaderComponent={
-            <View style={styles.postDetailsContainer}>
-              {/* Author & Info */}
-              <View style={styles.postCardHeader}>
-                <TouchableOpacity 
-                  style={styles.authorBox}
-                  onPress={() => router.push({
-                    pathname: '/profile',
-                    params: { targetUserId: post.authorId }
-                  })}
-                >
-                  <View style={styles.avatarPlaceholder}>
-                    {postAuthorAvatar ? (
-                      <Image 
-                        source={{ uri: `data:image/jpeg;base64,${postAuthorAvatar}` }} 
-                        style={styles.avatarImage} 
-                      />
-                    ) : (
-                      <Ionicons name="person" size={14} color={Colors.gray} />
-                    )}
-                  </View>
-                  <View>
-                    <Text style={styles.authorName}>{post.authorRiotId}</Text>
-                    <Text style={styles.authorRankText}>{postAuthorRank}</Text>
-                  </View>
-                </TouchableOpacity>
-                <View style={styles.categoryLabel}>
-                  <Text style={styles.categoryLabelText}>{post.category}</Text>
+            <Animated.View entering={Motion.enter} style={styles.post}>
+              <PressableScale style={styles.author} onPress={() => toProfile(post.authorId)} scaleTo={0.98}>
+                <Avatar base64={authorProfile?.profilePicBase64} size={42} name={post.authorRiotId} />
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={styles.authorName} numberOfLines={1}>{post.authorRiotId}</Text>
+                  <Text style={styles.meta}>{rankName(authorProfile?.rank)}, {formatTime(post.createdAt)}</Text>
                 </View>
-              </View>
+              </PressableScale>
 
-              {/* Title & Body */}
-              <Text style={styles.postTitle}>{post.title}</Text>
-              <Text style={styles.postContent}>{post.content}</Text>
+              <Text style={styles.title}>{post.title}</Text>
+              <Text style={styles.body} selectable>{post.content}</Text>
 
-              {/* Base64 Post Image if exists */}
               {post.base64Image && (
-                <View style={[
-                  styles.postImageContainer,
-                  imageAspectRatio ? { height: undefined, aspectRatio: imageAspectRatio } : null
-                ]}>
-                  <Image
-                    source={{ uri: `data:image/jpeg;base64,${post.base64Image}` }}
-                    style={{ width: '100%', height: '100%', borderRadius: 6 }}
-                    resizeMode="contain"
-                  />
-                </View>
+                <Image
+                  source={{ uri: `data:image/jpeg;base64,${post.base64Image}` }}
+                  style={[styles.image, { aspectRatio: imageAspectRatio || 16 / 9 }]}
+                  resizeMode="contain"
+                />
               )}
 
-              {/* Footer / Likes Bar */}
-              <View style={styles.postCardFooter}>
-                <TouchableOpacity 
-                  style={[styles.interactionBtn, isLiked && styles.likedBtn]} 
-                  onPress={handleLike}
-                >
-                  <Ionicons 
-                    name={isLiked ? "heart" : "heart-outline"} 
-                    size={20} 
-                    color={isLiked ? Colors.danger : Colors.gray} 
-                  />
-                  <Text style={[styles.interactionText, isLiked && styles.likedText]}>
-                    {post.likesCount} Beğeni
-                  </Text>
-                </TouchableOpacity>
-
-                <View style={styles.interactionBtn}>
-                  <Ionicons name="chatbubble-outline" size={20} color={Colors.gray} />
-                  <Text style={styles.interactionText}>{post.commentsCount} Yorum</Text>
+              <View style={styles.stats}>
+                <PressableScale style={[styles.stat, isLiked && styles.statLiked]} onPress={handleLike} accessibilityLabel="Beğen">
+                  <Ionicons name={isLiked ? 'heart' : 'heart-outline'} size={18} color={isLiked ? Colors.primary : Colors.gray} />
+                  <Text style={[styles.statText, isLiked && { color: Colors.primary }]}>{post.likesCount} beğeni</Text>
+                </PressableScale>
+                <View style={styles.stat}>
+                  <Ionicons name="chatbubble-outline" size={17} color={Colors.gray} />
+                  <Text style={styles.statText}>{post.commentsCount} yorum</Text>
                 </View>
-
-                <Text style={styles.postTime}>{formatTime(post.createdAt)}</Text>
               </View>
 
-              {/* Comments Section Title */}
-              <Text style={styles.commentsTitle}>Yorumlar ({comments.length})</Text>
-            </View>
+              <Text style={styles.sectionTitle}>Yorumlar</Text>
+            </Animated.View>
           }
           renderItem={({ item }) => {
-            const commentProfile = profiles[item.authorId];
-            const commentAvatar = commentProfile?.profilePicBase64;
-            const commentRank = commentProfile?.rank || 'Derecesiz';
-
+            const p = profiles[item.authorId];
             return (
-              <View style={styles.commentCard}>
-                <View style={styles.commentHeader}>
-                  <TouchableOpacity 
-                    style={styles.commentAuthorBox}
-                    onPress={() => router.push({
-                      pathname: '/profile',
-                      params: { targetUserId: item.authorId }
-                    })}
-                  >
-                    <View style={styles.commentAvatarPlaceholder}>
-                      {commentAvatar ? (
-                        <Image 
-                          source={{ uri: `data:image/jpeg;base64,${commentAvatar}` }} 
-                          style={styles.commentAvatarImage} 
-                        />
-                      ) : (
-                        <Ionicons name="person" size={10} color={Colors.gray} />
-                      )}
-                    </View>
-                    <View>
-                      <Text style={styles.commentAuthorName}>{item.authorRiotId}</Text>
-                      <Text style={styles.commentAuthorRankText}>{commentRank}</Text>
-                    </View>
-                  </TouchableOpacity>
-                  <Text style={styles.commentTime}>{formatTime(item.createdAt)}</Text>
+              <Animated.View entering={Motion.fade} layout={Motion.layout} style={styles.comment}>
+                <PressableScale onPress={() => toProfile(item.authorId)}>
+                  <Avatar base64={p?.profilePicBase64} size={32} name={item.authorRiotId} />
+                </PressableScale>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <View style={styles.commentHead}>
+                    <Text style={styles.commentName} numberOfLines={1}>{item.authorRiotId}</Text>
+                    <Text style={styles.meta}>{formatTime(item.createdAt)}</Text>
+                  </View>
+                  <Text style={styles.commentBody} selectable>{item.content}</Text>
                 </View>
-                <Text style={styles.commentContent}>{item.content}</Text>
-              </View>
+              </Animated.View>
             );
           }}
-          ListEmptyComponent={
-            <View style={styles.emptyCommentsContainer}>
-              <Ionicons name="chatbubbles-outline" size={32} color={Colors.gray} />
-              <Text style={styles.emptyCommentsText}>
-                Henüz yorum yapılmamış. İlk yorumu siz yapın!
-              </Text>
-            </View>
-          }
+          ListEmptyComponent={<Text style={styles.empty}>Henüz yorum yok. İlk yorumu sen yaz.</Text>}
         />
 
-        {/* Comment input area */}
-        <View style={[styles.commentInputWrapper, isWeb && styles.webCommentInputWrapper]}>
-          <TextInput
-            style={styles.commentInput}
-            placeholder="Yorumunuzu yazın..."
-            placeholderTextColor={Colors.gray}
-            value={newComment}
-            onChangeText={setNewComment}
-            multiline
-            maxLength={300}
-          />
-          <TouchableOpacity 
-            style={[styles.sendCommentBtn, !newComment.trim() && styles.sendCommentBtnDisabled]}
-            onPress={handleSendComment}
-            disabled={!newComment.trim()}
-          >
-            <Ionicons name="send" size={18} color={Colors.background} />
-          </TouchableOpacity>
-        </View>
+        <SafeAreaView edges={['bottom']} style={styles.composerSafe}>
+          <View style={[styles.composer, { paddingHorizontal: gutter }]}>
+            <View style={styles.composerInner}>
+              <TextInput
+                style={styles.input}
+                placeholder="Yorum yaz"
+                placeholderTextColor={Colors.gray}
+                value={newComment}
+                onChangeText={setNewComment}
+                multiline
+                maxLength={300}
+              />
+              <IconButton icon="arrow-up" label="Yorumu gönder" tone="primary" onPress={newComment.trim() ? handleSendComment : undefined} />
+            </View>
+          </View>
+        </SafeAreaView>
       </KeyboardAvoidingView>
-    </SafeAreaView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: {
+  root: { flex: 1, backgroundColor: Colors.background },
+  content: { width: '100%', maxWidth: MaxWidth.narrow, alignSelf: 'center', paddingTop: 20, paddingBottom: 32, flexGrow: 1 },
+  post: { gap: 14, marginBottom: 8 },
+  author: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  authorName: { color: Colors.text, fontSize: 15, fontWeight: '600' },
+  meta: { color: Colors.gray, fontSize: 12 },
+  title: { color: Colors.text, fontSize: 28, fontWeight: '700', lineHeight: 34 },
+  body: { color: Colors.text, fontSize: 16, lineHeight: 25 },
+  image: { width: '100%', borderRadius: Radius.lg, backgroundColor: Colors.surface },
+  stats: { flexDirection: 'row', gap: 8, paddingBottom: 18, borderBottomWidth: 1, borderBottomColor: Colors.border },
+  stat: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: Radius.pill, backgroundColor: Colors.surface },
+  statLiked: { backgroundColor: Colors.primarySoft },
+  statText: { color: Colors.gray, fontSize: 14, fontWeight: '500' },
+  sectionTitle: { color: Colors.text, fontSize: 18, fontWeight: '700', marginTop: 8 },
+  comment: { flexDirection: 'row', gap: 12, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: Colors.border },
+  commentHead: { flexDirection: 'row', alignItems: 'baseline', gap: 8, marginBottom: 4 },
+  commentName: { color: Colors.text, fontSize: 14, fontWeight: '600', flexShrink: 1 },
+  commentBody: { color: Colors.text, fontSize: 15, lineHeight: 22 },
+  empty: { color: Colors.gray, fontSize: 15, paddingVertical: 24 },
+  composerSafe: { backgroundColor: Colors.surface, borderTopWidth: 1, borderTopColor: Colors.border },
+  composer: { paddingVertical: 10 },
+  composerInner: { flexDirection: 'row', alignItems: 'flex-end', gap: 10, width: '100%', maxWidth: MaxWidth.narrow, alignSelf: 'center' },
+  input: {
     flex: 1,
-    backgroundColor: Colors.background,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.05)',
-  },
-  webHeader: {
-    paddingHorizontal: '25%',
-    paddingVertical: 20,
-  },
-  backButton: {
-    padding: 8,
-  },
-  headerTitle: {
+    minHeight: 44,
+    maxHeight: 120,
     color: Colors.text,
-    fontSize: 18,
-    fontWeight: '900',
-  },
-  centerContainer: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 20,
-    gap: 12,
-  },
-  scrollContainer: {
-    padding: 20,
-    paddingBottom: 40,
-  },
-  webScrollContainer: {
-    paddingHorizontal: '25%',
-  },
-  postDetailsContainer: {
-    marginBottom: 20,
-  },
-  postCardHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  authorBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  avatarPlaceholder: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: Colors.background,
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
-    overflow: 'hidden',
-  },
-  avatarImage: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-  },
-  authorName: {
-    color: Colors.text,
-    fontSize: 14,
-    fontWeight: '800',
-  },
-  authorRankText: {
-    color: Colors.primary,
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  categoryLabel: {
-    backgroundColor: Colors.background,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 4,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.05)',
-  },
-  categoryLabelText: {
-    color: Colors.gray,
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  postTitle: {
-    color: Colors.text,
-    fontSize: 18,
-    fontWeight: '900',
-    marginBottom: 12,
-    lineHeight: 24,
-  },
-  postContent: {
-    color: Colors.text,
-    opacity: 0.9,
-    fontSize: 14,
-    lineHeight: 22,
-    marginBottom: 20,
-  },
-  postImageContainer: {
-    width: '100%',
-    height: 250,
-    borderRadius: 8,
-    overflow: 'hidden',
-    backgroundColor: Colors.surface,
-    marginBottom: 20,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.05)',
-  },
-  postImage: {
-    width: '100%',
-    height: '100%',
-    resizeMode: 'contain',
-  },
-  postCardFooter: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderTopWidth: 1,
-    borderBottomWidth: 1,
-    borderColor: 'rgba(255,255,255,0.04)',
-    paddingVertical: 14,
-    gap: 20,
-    marginBottom: 24,
-  },
-  interactionBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  likedBtn: {
-    opacity: 1,
-  },
-  interactionText: {
-    color: Colors.gray,
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  likedText: {
-    color: Colors.danger,
-    fontWeight: '700',
-  },
-  postTime: {
-    color: Colors.gray,
-    fontSize: 12,
-    marginLeft: 'auto',
-  },
-  commentsTitle: {
-    color: Colors.text,
-    fontSize: 16,
-    fontWeight: '800',
-    marginBottom: 8,
-  },
-  commentCard: {
-    backgroundColor: Colors.surface,
-    borderRadius: 8,
-    padding: 12,
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.03)',
-  },
-  commentHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  commentAuthorBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  commentAvatarPlaceholder: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    backgroundColor: Colors.background,
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
-    overflow: 'hidden',
-  },
-  commentAvatarImage: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-  },
-  commentAuthorName: {
-    color: Colors.text,
-    fontSize: 11,
-    fontWeight: '800',
-  },
-  commentAuthorRankText: {
-    color: Colors.primary,
-    fontSize: 9,
-    fontWeight: '600',
-  },
-  commentTime: {
-    color: Colors.gray,
-    fontSize: 10,
-  },
-  commentContent: {
-    color: Colors.text,
-    opacity: 0.9,
-    fontSize: 13,
-    lineHeight: 18,
-  },
-  emptyCommentsContainer: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 30,
-    gap: 8,
-  },
-  emptyCommentsText: {
-    color: Colors.gray,
-    fontSize: 13,
-    textAlign: 'center',
-  },
-  errorText: {
-    color: Colors.gray,
     fontSize: 15,
-    textAlign: 'center',
-  },
-  commentInputWrapper: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: Colors.background,
-    borderTopWidth: 1,
-    borderTopColor: 'rgba(255,255,255,0.05)',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    gap: 12,
-  },
-  webCommentInputWrapper: {
-    paddingHorizontal: '25%',
-  },
-  commentInput: {
-    flex: 1,
-    backgroundColor: Colors.surface,
-    color: Colors.text,
-    borderRadius: 20,
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    fontSize: 13,
-    maxHeight: 80,
+    backgroundColor: Colors.raised,
+    borderRadius: 22,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.05)',
-  },
-  sendCommentBtn: {
-    backgroundColor: Colors.primary,
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  sendCommentBtnDisabled: {
-    opacity: 0.4,
+    borderColor: Colors.border,
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 12,
   },
 });

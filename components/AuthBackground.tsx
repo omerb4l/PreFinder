@@ -1,5 +1,7 @@
 import React from 'react';
 import { StyleSheet, View, Image, useWindowDimensions } from 'react-native';
+import Animated, { FadeInLeft } from 'react-native-reanimated';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Text } from '@/components/ui/AppText';
 import { Colors } from '@/constants/theme';
 import { VALORANT_RANKS } from '@/constants/ranks';
@@ -24,10 +26,14 @@ export default function AuthBackground({ children }: AuthBackgroundProps) {
           <Text style={styles.wordmark}>PreFinder</Text>
           <View style={styles.ladder}>
             {[...RANK_ORDER].reverse().map((key, i) => (
-              <View key={key} style={[styles.rung, { marginLeft: (RANK_ORDER.length - 1 - i) * 14 }]}>
+              <Animated.View
+                key={key}
+                entering={FadeInLeft.delay(120 + (RANK_ORDER.length - 1 - i) * 60).duration(420)}
+                style={[styles.rung, { marginLeft: (RANK_ORDER.length - 1 - i) * 14 }]}
+              >
                 <Image source={VALORANT_RANKS[key].icon} style={styles.rungIcon} />
                 <Text style={styles.rungName}>{VALORANT_RANKS[key].name}</Text>
-              </View>
+              </Animated.View>
             ))}
           </View>
           <Text style={styles.pitch}>
@@ -35,7 +41,9 @@ export default function AuthBackground({ children }: AuthBackgroundProps) {
           </Text>
         </View>
       )}
-      <View style={styles.content}>{children}</View>
+      <SafeAreaView style={styles.content} edges={['top', 'bottom']}>
+        {children}
+      </SafeAreaView>
     </View>
   );
 }

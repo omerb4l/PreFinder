@@ -17,6 +17,10 @@ const DARK = {
   primary: '#FF4655',    // spike: brand + primary action
   onPrimary: '#FFF6F3',  // text on spike
   success: '#4FD1A5',    // go: accepted / verified
+  raised: '#212D38',     // inputs, hovered rows, second-level panels
+  primarySoft: 'rgba(255, 70, 85, 0.14)',
+  successSoft: 'rgba(79, 209, 165, 0.14)',
+  overlay: 'rgba(6, 10, 14, 0.62)',
 };
 
 const LIGHT = {
@@ -28,6 +32,10 @@ const LIGHT = {
   primary: '#E5394A',
   onPrimary: '#FFF6F3',
   success: '#1E9E74',
+  raised: '#FFFFFF',
+  primarySoft: 'rgba(229, 57, 74, 0.10)',
+  successSoft: 'rgba(30, 158, 116, 0.12)',
+  overlay: 'rgba(18, 26, 34, 0.42)',
 };
 
 export const Palette = { dark: DARK, light: LIGHT };
@@ -43,6 +51,10 @@ export const Colors = {
   text: cssVar('text', DARK.text),
   gray: cssVar('gray', DARK.gray),
   success: cssVar('success', DARK.success),
+  raised: cssVar('raised', DARK.raised),
+  primarySoft: cssVar('primarySoft', DARK.primarySoft),
+  successSoft: cssVar('successSoft', DARK.successSoft),
+  overlay: cssVar('overlay', DARK.overlay),
   danger: '#FF4655',
   light: {
     text: LIGHT.text,
@@ -74,6 +86,10 @@ export const applyWebPalette = (mode: 'dark' | 'light') => {
   root.style.setProperty('--gray', p.gray);
   root.style.setProperty('--primary', p.primary);
   root.style.setProperty('--success', p.success);
+  root.style.setProperty('--raised', p.raised);
+  root.style.setProperty('--primarySoft', p.primarySoft);
+  root.style.setProperty('--successSoft', p.successSoft);
+  root.style.setProperty('--overlay', p.overlay);
   root.style.colorScheme = mode;
 };
 
@@ -104,9 +120,21 @@ export const toggleTheme = () => {
     Colors.gray = p.gray;
     Colors.primary = p.primary;
     Colors.success = p.success;
+    Colors.raised = p.raised;
+    Colors.primarySoft = p.primarySoft;
+    Colors.successSoft = p.successSoft;
+    Colors.overlay = p.overlay;
   }
   listeners.forEach(l => l(currentTheme));
 };
+
+/** Shape and spacing scale shared by every screen. */
+export const Radius = { sm: 8, md: 12, lg: 16, xl: 22, pill: 999 };
+export const Space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 };
+/** Content never gets wider than this on desktop; it reads as one column, not a stretched page. */
+export const MaxWidth = { page: 1120, narrow: 720, form: 440 };
+/** Breakpoints used by useLayout(). */
+export const Breakpoint = { tablet: 768, desktop: 1100 };
 
 /** Font families loaded in app/_layout.tsx. */
 export const FontFamily = {

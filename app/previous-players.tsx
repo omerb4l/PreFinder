@@ -1,13 +1,16 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { View, StyleSheet, ScrollView, Image, TouchableOpacity, ActivityIndicator, Platform, useWindowDimensions, RefreshControl, Alert } from 'react-native';
-import { Text, TextInput } from '@/components/ui/AppText';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { View, StyleSheet, RefreshControl } from 'react-native';
+import { Text } from '@/components/ui/AppText';
 import { useRouter } from 'expo-router';
-import { Colors } from '@/constants/theme';
+import { Colors, Radius } from '@/constants/theme';
+import { Avatar, Badge, Button, EmptyState, Field, Loading, Screen, StackHeader } from '@/components/ui/kit';
+import { PressableScale } from '@/components/ui/PressableScale';
+import { Motion } from '@/components/ui/motion';
+import { notify } from '@/components/ui/dialogs';
 import { Ionicons } from '@expo/vector-icons';
 import { auth, db } from '@/firebaseConfig';
 import { rateTeammate } from '@/services/matchService';
-import { collection, query, where, getDocs, doc, getDoc, updateDoc, addDoc, serverTimestamp } from 'firebase/firestore';
+import { collection, query, where, getDocs, doc, getDoc } from 'firebase/firestore';
 import Animated from 'react-native-reanimated';
 
 interface MatchHistoryItem {
@@ -31,8 +34,6 @@ interface MatchHistoryDetails extends MatchHistoryItem {
 
 export default function PreviousPlayersScreen() {
   const router = useRouter();
-  const { width } = useWindowDimensions();
-  const isWeb = Platform.OS === 'web' && width >= 768;
 
   const [matches, setMatches] = useState<MatchHistoryDetails[]>([]);
   const [loading, setLoading] = useState(true);
@@ -173,8 +174,6 @@ export default function PreviousPlayersScreen() {
         note: state.note,
       });
 
-      if (Platform.OS === 'web') window.alert('Değerlendirmeniz başarıyla kaydedildi.');
-      else Alert.alert('Başarılı', 'Değerlendirmeniz başarıyla kaydedildi.');
 
       // Update state locally to hide rating inputs
       setMatches(prev => prev.map(m => m.id === matchId ? { ...m, alreadyRated: true } : m));
@@ -182,8 +181,7 @@ export default function PreviousPlayersScreen() {
     } catch (error) {
       console.error('Error submitting teammate rating:', error);
       const msg = error instanceof Error && error.message ? error.message : 'Değerlendirme kaydedilirken bir hata oluştu.';
-      if (Platform.OS === 'web') window.alert(msg);
-      else Alert.alert('Hata', msg);
+      notify(msg, 'Hata');
     } finally {
       setRatingStates(prev => ({
         ...prev,
@@ -206,311 +204,65 @@ export default function PreviousPlayersScreen() {
     }));
   };
 
-  if (loading) {
-    return (
-      <SafeAreaView style={styles.safeArea}>
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color={Colors.primary} />
-        </View>
-      </SafeAreaView>
-    );
-  }
+  const goBack = () => (router.canGoBack() ? router.back() : router.replace('/profile'));
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <View style={[styles.container, isWeb && styles.webContainer]}>
-        
-        {/* Header */}
-        <View style={styles.header}>
-          <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-            <Ionicons name="arrow-back" size={24} color={Colors.text} />
-          </TouchableOpacity>
-          <Text style={styles.headerTitle}>Önceki Oynanan Kişiler</Text>
-          <View style={{ width: 40 }} />
-        </View>
-
-        <ScrollView 
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={styles.scrollContent}
-          refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />
-          }
-        >
+    <View style={styles.root}>
+      <StackHeader title="Birlikte oynadıkların" onBack={goBack} />
+      {loading ? (
+        <Loading />
+      ) : (
+        <Screen width="narrow" refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />}>
           {matches.length === 0 ? (
-            <View style={styles.emptyContainer}>
-              <Ionicons name="people-outline" size={48} color={Colors.gray} />
-              <Text style={styles.emptyText}>Henüz doğrulanmış bir karşılaşma geçmişiniz yok.</Text>
-            </View>
+            <EmptyState icon="people-outline" title="Henüz maç yok" body="Bir lobide onaylanan maçların burada listelenir." />
           ) : (
-            matches.map((item, index) => {
-              const state = ratingStates[item.id] || { rating: 5, note: '', submitting: false };
-              const matchDate = item.timestamp?.toDate() 
-                ? item.timestamp.toDate().toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) 
-                : 'Bilinmiyor';
-
-              return (
-                <Animated.View
-                  key={item.id}
-                >
-                  <View style={styles.matchCard}>
-                  
-                  {/* Card Header: Teammate Profile Info */}
-                  <View style={styles.cardHeader}>
-                    <View style={styles.teammateInfo}>
-                      <View style={styles.avatarWrapper}>
-                        {item.teammatePhoto ? (
-                          <Image 
-                            source={{ uri: `data:image/jpeg;base64,${item.teammatePhoto}` }} 
-                            style={styles.avatar} 
-                          />
-                        ) : (
-                          <Ionicons name="person" size={24} color={Colors.gray} />
-                        )}
+            <View style={{ gap: 10 }}>
+              {matches.map((item) => {
+                const state = ratingStates[item.id] || { rating: 5, note: '', submitting: false };
+                const when = item.timestamp?.toDate ? item.timestamp.toDate().toLocaleString('tr-TR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+                return (
+                  <Animated.View key={item.id} layout={Motion.layout} style={styles.item}>
+                    <View style={styles.head}>
+                      <Avatar base64={item.teammatePhoto} size={44} name={item.teammateRiotId || item.teammateName} />
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <Text style={styles.name} numberOfLines={1}>{item.teammateRiotId || item.teammateName}</Text>
+                        <Text style={styles.muted}>{when}</Text>
                       </View>
-                      <View>
-                        <Text style={styles.teammateName}>{item.teammateRiotId || item.teammateName}</Text>
-                        <Text style={styles.matchDate}>{matchDate}</Text>
+                      {item.alreadyRated && <Badge label="Puanlandı" icon="checkmark" tone="success" />}
+                      {!item.alreadyRated && item.isExpired && <Badge label="Süre doldu" />}
+                    </View>
+                    {!item.alreadyRated && !item.isExpired && (
+                      <View style={styles.rate}>
+                        <Text style={styles.label}>Bu oyuncuyu puanla</Text>
+                        <View style={styles.stars}>
+                          {[1, 2, 3, 4, 5].map((star) => (
+                            <PressableScale key={star} onPress={() => handleStarSelect(item.id, star)} scaleTo={0.85} accessibilityLabel={`${star} yıldız`}>
+                              <Ionicons name={star <= state.rating ? 'star' : 'star-outline'} size={30} color={star <= state.rating ? Colors.primary : Colors.gray} />
+                            </PressableScale>
+                          ))}
+                        </View>
+                        <Field placeholder="Kısa bir not, isteğe bağlı" value={state.note} onChangeText={(t) => handleNoteChange(item.id, t)} multiline maxLength={150} />
+                        <Button title="Puanı gönder" size="sm" loading={state.submitting} onPress={() => handleRateTeammate(item.id)} style={{ alignSelf: 'flex-start' }} />
                       </View>
-                    </View>
-                  </View>
-
-                  {/* Rating / Expired Content Block */}
-                  {item.alreadyRated ? (
-                    <View style={styles.feedbackContainer}>
-                      <Ionicons name="checkmark-circle-outline" size={18} color={Colors.primary} />
-                      <Text style={styles.ratedText}>Bu karşılaşmayı zaten değerlendirdiniz.</Text>
-                    </View>
-                  ) : item.isExpired ? (
-                    <View style={styles.feedbackContainer}>
-                      <Ionicons name="time-outline" size={18} color={Colors.gray} />
-                      <Text style={styles.expiredText}>Bu karşılaşmanın değerlendirme süresi (24 saat) dolmuştur.</Text>
-                    </View>
-                  ) : (
-                    <View style={styles.ratingForm}>
-                      <Text style={styles.sectionLabel}>Bu oyuncuyu değerlendirin:</Text>
-                      
-                      {/* Clickable Star row */}
-                      <View style={styles.starRow}>
-                        {[1, 2, 3, 4, 5].map((star) => (
-                          <TouchableOpacity 
-                            key={star} 
-                            onPress={() => handleStarSelect(item.id, star)}
-                            style={styles.starIcon}
-                          >
-                            <Ionicons 
-                              name={star <= state.rating ? "star" : "star-outline"} 
-                              size={28} 
-                              color={star <= state.rating ? "#FFD700" : Colors.gray} 
-                            />
-                          </TouchableOpacity>
-                        ))}
-                      </View>
-
-                      {/* Optional Note Text Input */}
-                      <TextInput
-                        style={styles.textInput}
-                        placeholder="Örn: Çok iyi oynadı, cana yakındı veya toksik davrandı..."
-                        placeholderTextColor={Colors.gray}
-                        value={state.note}
-                        onChangeText={(text) => handleNoteChange(item.id, text)}
-                        multiline
-                        maxLength={150}
-                      />
-
-                      {/* Submit Button */}
-                      <TouchableOpacity 
-                        style={[styles.submitBtn, state.rating <= 2 && styles.negativeSubmitBtn]}
-                        onPress={() => handleRateTeammate(item.id)}
-                        disabled={state.submitting}
-                      >
-                        {state.submitting ? (
-                          <ActivityIndicator size="small" color="#121A22" />
-                        ) : (
-                          <>
-                            <Ionicons name="shield-checkmark" size={16} color="#121A22" />
-                            <Text style={styles.submitBtnText}>Değerlendir ve Raporla</Text>
-                          </>
-                        )}
-                      </TouchableOpacity>
-                    </View>
-                  )}
-
-                  </View>
-                </Animated.View>
-              );
-            })
+                    )}
+                  </Animated.View>
+                );
+              })}
+            </View>
           )}
-        </ScrollView>
-      </View>
-    </SafeAreaView>
+        </Screen>
+      )}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: Colors.background,
-  },
-  container: {
-    flex: 1,
-  },
-  webContainer: {
-    maxWidth: 600,
-    alignSelf: 'center',
-    width: '100%',
-  },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  header: {
-    height: 60,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.05)',
-  },
-  backBtn: {
-    padding: 8,
-  },
-  headerTitle: {
-    color: Colors.text,
-    fontSize: 18,
-    fontWeight: '900',
-  },
-  scrollContent: {
-    padding: 16,
-    gap: 16,
-  },
-  emptyContainer: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 80,
-    gap: 12,
-  },
-  emptyText: {
-    color: Colors.gray,
-    fontSize: 14,
-    textAlign: 'center',
-    lineHeight: 20,
-    paddingHorizontal: 40,
-  },
-  matchCard: {
-    backgroundColor: Colors.surface,
-    borderRadius: 12,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.05)',
-  },
-  cardHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 14,
-  },
-  teammateInfo: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  avatarWrapper: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: '#121A22',
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: Colors.primary,
-    overflow: 'hidden',
-  },
-  avatar: {
-    width: '100%',
-    height: '100%',
-  },
-  teammateName: {
-    color: Colors.text,
-    fontSize: 16,
-    fontWeight: '800',
-  },
-  matchDate: {
-    color: Colors.gray,
-    fontSize: 12,
-    marginTop: 2,
-  },
-  feedbackContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: 'rgba(255,255,255,0.02)',
-    borderRadius: 8,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.04)',
-  },
-  ratedText: {
-    color: Colors.primary,
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  expiredText: {
-    color: Colors.gray,
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  ratingForm: {
-    backgroundColor: 'rgba(15, 25, 35, 0.4)',
-    borderRadius: 8,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.03)',
-  },
-  sectionLabel: {
-    color: Colors.text,
-    fontSize: 13,
-    fontWeight: '700',
-    marginBottom: 10,
-  },
-  starRow: {
-    flexDirection: 'row',
-    gap: 12,
-    justifyContent: 'center',
-    marginBottom: 14,
-  },
-  starIcon: {
-    padding: 4,
-  },
-  textInput: {
-    backgroundColor: '#121A22',
-    color: Colors.text,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: 8,
-    fontSize: 13,
-    height: 60,
-    textAlignVertical: 'top',
-    marginBottom: 14,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.05)',
-  },
-  submitBtn: {
-    backgroundColor: Colors.primary,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    paddingVertical: 12,
-    borderRadius: 8,
-  },
-  negativeSubmitBtn: {
-    backgroundColor: Colors.danger,
-  },
-  submitBtnText: {
-    color: '#121A22',
-    fontSize: 13,
-    fontWeight: '900',
-  },
+  root: { flex: 1, backgroundColor: Colors.background },
+  item: { backgroundColor: Colors.surface, borderRadius: Radius.lg, borderWidth: 1, borderColor: Colors.border, padding: 16, gap: 12 },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  name: { color: Colors.text, fontSize: 16, fontWeight: '600' },
+  muted: { color: Colors.gray, fontSize: 13 },
+  rate: { gap: 10, paddingTop: 12, borderTopWidth: 1, borderTopColor: Colors.border },
+  label: { color: Colors.gray, fontSize: 13, fontWeight: '600' },
+  stars: { flexDirection: 'row', gap: 6 },
 });

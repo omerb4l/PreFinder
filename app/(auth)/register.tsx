@@ -206,7 +206,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255, 70, 85, 0.12)',
     borderWidth: 1,
     borderColor: Colors.danger,
-    borderRadius: 8,
+    borderRadius: 12,
     padding: 12,
     marginBottom: 16,
   },

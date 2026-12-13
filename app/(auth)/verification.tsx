@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { View, StyleSheet, TouchableOpacity, ScrollView, KeyboardAvoidingView, Platform, Image, Modal, Alert } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, ScrollView, KeyboardAvoidingView, Platform, Image, Modal } from 'react-native';
+import { notify } from '@/components/ui/dialogs';
 import { Text } from '@/components/ui/AppText';
 import { Colors } from '@/constants/theme';
 import { AuthCard } from '@/components/AuthCard';
@@ -82,13 +83,8 @@ export default function VerificationScreen() {
   const [isRankModalVisible, setIsRankModalVisible] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  const showAlert = (title: string, message: string) => {
-    if (Platform.OS === 'web') {
-      window.alert(`${title}: ${message}`);
-    } else {
-      Alert.alert(title, message);
-    }
-  };
+  const showAlert = (title: string, message: string) => notify(message, title);
+
 
   const pickProfilePic = async () => {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -425,7 +421,7 @@ const styles = StyleSheet.create({
   selector: {
     backgroundColor: Colors.surface,
     padding: 12,
-    borderRadius: 8,
+    borderRadius: 12,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
@@ -456,7 +452,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#1A242E',
     paddingHorizontal: 16,
     paddingVertical: 10,
-    borderRadius: 8,
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.05)',
   },

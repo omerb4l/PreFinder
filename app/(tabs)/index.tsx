@@ -1,16 +1,17 @@
 import React, { useState, useEffect } from 'react';
-import { View, StyleSheet, FlatList, TouchableOpacity, Platform, useWindowDimensions, ActivityIndicator, Modal, ScrollView, Alert } from 'react-native';
+import { View, StyleSheet, FlatList, ScrollView } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { Text } from '@/components/ui/AppText';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { Colors, getThemeMode, subscribeTheme } from '@/constants/theme';
+import { Colors, MaxWidth, Radius } from '@/constants/theme';
 import { LobbyCard } from '@/components/LobbyCard';
 import { CreateLobbyModal } from '@/components/CreateLobbyModal';
-import { AnimatedTouchable } from '@/components/AnimatedTouchable';
-import { Ionicons } from '@expo/vector-icons';
 import { RankType } from '@/constants/ranks';
 import { auth, db } from '@/firebaseConfig';
 import { collection, query, where, onSnapshot } from 'firebase/firestore';
-
+import { Button, Chip, EmptyState, Loading, PageHeader } from '@/components/ui/kit';
+import { Motion } from '@/components/ui/motion';
+import { useLayout } from '@/components/ui/useLayout';
+import { notify } from '@/components/ui/dialogs';
 interface Lobby {
   id: string;
   creatorId: string;
@@ -45,31 +46,20 @@ const RANK_WEIGHTS: Record<string, number> = {
 };
 
 export default function DashboardScreen() {
-  const { width } = useWindowDimensions();
-  const isWeb = Platform.OS === 'web' && width >= 768;
-  
+  const { isPhone, gutter } = useLayout();
   const [now, setNow] = useState(Date.now());
-  const [themeMode, setThemeMode] = useState(getThemeMode());
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [lobbies, setLobbies] = useState<Lobby[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const timer = setInterval(() => {
-      setNow(Date.now());
-    }, 30000); // update every 30 seconds to refresh remaining times and filters
+    const timer = setInterval(() => setNow(Date.now()), 60000);
     return () => clearInterval(timer);
   }, []);
 
-  useEffect(() => {
-    const unsub = subscribeTheme((t) => setThemeMode(t));
-    return () => unsub();
-  }, []);
-  
   // Filters
   const [filterMode, setFilterMode] = useState("Tüm Modlar");
   const [filterRank, setFilterRank] = useState(RANKS[0]);
-  const [activeFilterModal, setActiveFilterModal] = useState<'mode' | 'rank' | null>(null);
 
   useEffect(() => {
     const q = query(
@@ -131,343 +121,115 @@ export default function DashboardScreen() {
 
   const handleOpenCreateModal = () => {
     const threeHoursAgo = Date.now() - 3 * 60 * 60 * 1000;
-    const hasActiveLobby = lobbies.some(lobby => 
+    const hasActiveLobby = lobbies.some(lobby =>
       lobby.creatorId === auth?.currentUser?.uid &&
       (!lobby.createdAt || lobby.createdAt.toMillis() >= threeHoursAgo)
     );
-    
     if (hasActiveLobby) {
-      const msg = "Zaten aktif bir lobiniz var. Yeni bir lobi kurmadan önce mevcut lobinizi kapatmalısınız.";
-      if (Platform.OS === 'web') window.alert(msg);
-      else Alert.alert("Hata", msg);
+      notify('Zaten açık bir lobin var. Yenisini kurmak için önce onu kapat.', 'Lobi kurulamadı');
       return;
     }
-    
     setIsModalOpen(true);
   };
 
-  // Removed old FilterModal component
+  const filtersActive = filterMode !== 'Tüm Modlar' || filterRank.value !== 'all';
 
-  const renderEmpty = () => (
-    <View style={styles.emptyContainer}>
-      <Text style={styles.emptyTitle}>Bu filtrelere uyan lobi yok</Text>
-      <Text style={styles.emptySubtitle}>Filtreleri genişlet ya da kendi lobini kur.</Text>
+  const header = (
+    <View>
+      <PageHeader
+        title="Lobiler"
+        subtitle={filteredLobbies.length === 0 ? 'Şu an açık lobi yok' : `${filteredLobbies.length} açık lobi, son 3 saatte kuruldu`}
+        action={isPhone ? <Button title="Lobi kur" icon="add" size="sm" onPress={handleOpenCreateModal} /> : undefined}
+      />
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -gutter }} contentContainerStyle={[styles.chips, { paddingHorizontal: gutter }]}>
+        {GAME_MODES.map((m) => (
+          <Chip key={m} label={m === 'Tüm Modlar' ? 'Tüm modlar' : m} selected={filterMode === m} onPress={() => setFilterMode(m)} />
+        ))}
+      </ScrollView>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -gutter, marginTop: 8 }} contentContainerStyle={[styles.chips, { paddingHorizontal: gutter }]}>
+        {RANKS.map((r) => (
+          <Chip key={r.value} label={r.value === 'all' ? 'Tüm rütbeler' : r.label} selected={filterRank.value === r.value} onPress={() => setFilterRank(r)} />
+        ))}
+      </ScrollView>
+      {!isPhone && filteredLobbies.length > 0 && (
+        <View style={styles.columnHeader}>
+          <Text style={[styles.columnLabel, { flex: 2.2 }]}>Lider</Text>
+          <Text style={[styles.columnLabel, { flex: 1.3 }]}>Mod</Text>
+          <Text style={[styles.columnLabel, { flex: 2.4 }]}>Rütbe aralığı</Text>
+          <Text style={[styles.columnLabel, { flex: 1.6 }]}>Aranan</Text>
+          <Text style={[styles.columnLabel, { width: 168, textAlign: 'right' }]}>Kalan süre</Text>
+        </View>
+      )}
     </View>
   );
 
-  const renderLobby = ({ item }: { item: Lobby }) => (
-    <LobbyCard
-      lobbyId={item.id}
-      creatorId={item.creatorId}
-      gameMode={item.gameMode}
-      missingPlayers={item.missingPlayers}
-      roles={item.roles}
-      minRank={item.minRank}
-      maxRank={item.maxRank}
-      description={item.description}
-      createdAt={item.createdAt}
-    />
-  );
-
   return (
-    <SafeAreaView style={styles.safeArea} edges={['left', 'right']}>
-      <View style={styles.root}>
-        {loading ? (
-          <View style={styles.loadingContainer}>
-            <ActivityIndicator size="large" color={Colors.primary} />
-            <Text style={styles.loadingText}>Lobiler yükleniyor...</Text>
-          </View>
-        ) : (
-          <FlatList
-            data={filteredLobbies}
-            keyExtractor={(item) => item.id}
-            renderItem={renderLobby}
-            ListEmptyComponent={renderEmpty}
-            ListHeaderComponentStyle={{ zIndex: 100, elevation: 10 }}
-            ListHeaderComponent={
-              <View style={styles.listHeader}>
-                {isWeb && (
-                  <View style={styles.titleRow}>
-                    <View>
-                      <Text style={styles.pageTitle}>Lobiler</Text>
-                      <Text style={styles.pageMeta}>
-                        {filteredLobbies.length === 0 ? 'Şu an açık lobi yok' : `${filteredLobbies.length} açık lobi, son 3 saatte kuruldu`}
-                      </Text>
-                    </View>
-                    <AnimatedTouchable style={styles.createButton} onPress={handleOpenCreateModal}>
-                      <Ionicons name="add" size={20} color={Colors.background} />
-                      <Text style={styles.createButtonText}>Lobi kur</Text>
-                    </AnimatedTouchable>
-                  </View>
-                )}
-                {activeFilterModal !== null && (
-                  <TouchableOpacity
-                    style={styles.dropdownBackdrop}
-                    activeOpacity={1}
-                    onPress={() => setActiveFilterModal(null)}
-                  />
-                )}
-                <View style={[styles.filtersRow, { zIndex: 10 }]}>
-                  {/* Mode Filter Wrapper */}
-                  <View style={{ position: 'relative', zIndex: activeFilterModal === 'mode' ? 20 : 1 }}>
-                    <TouchableOpacity 
-                      style={[styles.filterButton, activeFilterModal === 'mode' && styles.filterButtonActive]} 
-                      onPress={() => setActiveFilterModal(activeFilterModal === 'mode' ? null : 'mode')}
-                    >
-                      <Text style={styles.filterButtonText}>{filterMode}</Text>
-                      <Ionicons name="chevron-down" size={16} color={Colors.gray} />
-                    </TouchableOpacity>
-                    {activeFilterModal === 'mode' && (
-                      <View style={styles.dropdownMenu}>
-                        <ScrollView style={styles.dropdownScrollView} nestedScrollEnabled showsVerticalScrollIndicator={true}>
-                          {GAME_MODES.map((item) => {
-                            const isSelected = filterMode === item;
-                            return (
-                              <TouchableOpacity
-                                key={item}
-                                style={[styles.dropdownItem, isSelected && styles.dropdownItemSelected]}
-                                onPress={() => {
-                                  setFilterMode(item);
-                                  setActiveFilterModal(null);
-                                }}
-                              >
-                                <Text style={[styles.dropdownItemText, isSelected && styles.dropdownItemTextSelected]}>{item}</Text>
-                                {isSelected && <Ionicons name="checkmark" size={14} color={Colors.primary} />}
-                              </TouchableOpacity>
-                            );
-                          })}
-                        </ScrollView>
-                      </View>
-                    )}
-                  </View>
-
-                  {/* Rank Filter Wrapper */}
-                  <View style={{ position: 'relative', zIndex: activeFilterModal === 'rank' ? 20 : 1 }}>
-                    <TouchableOpacity 
-                      style={[styles.filterButton, activeFilterModal === 'rank' && styles.filterButtonActive]} 
-                      onPress={() => setActiveFilterModal(activeFilterModal === 'rank' ? null : 'rank')}
-                    >
-                      <Text style={styles.filterButtonText}>{filterRank.label}</Text>
-                      <Ionicons name="chevron-down" size={16} color={Colors.gray} />
-                    </TouchableOpacity>
-                    {activeFilterModal === 'rank' && (
-                      <View style={styles.dropdownMenu}>
-                        <ScrollView style={styles.dropdownScrollView} nestedScrollEnabled showsVerticalScrollIndicator={true}>
-                          {RANKS.map((item) => {
-                            const isSelected = filterRank.value === item.value;
-                            return (
-                              <TouchableOpacity
-                                key={item.value}
-                                style={[styles.dropdownItem, isSelected && styles.dropdownItemSelected]}
-                                onPress={() => {
-                                  setFilterRank(item);
-                                  setActiveFilterModal(null);
-                                }}
-                              >
-                                <Text style={[styles.dropdownItemText, isSelected && styles.dropdownItemTextSelected]}>{item.label}</Text>
-                                {isSelected && <Ionicons name="checkmark" size={14} color={Colors.primary} />}
-                              </TouchableOpacity>
-                            );
-                          })}
-                        </ScrollView>
-                      </View>
-                    )}
-                  </View>
-                </View>
-                {isWeb && filteredLobbies.length > 0 && (
-                  <View style={styles.columnHeader}>
-                    <Text style={[styles.columnLabel, { flex: 2.2 }]}>Lider</Text>
-                    <Text style={[styles.columnLabel, { flex: 1.3 }]}>Mod</Text>
-                    <Text style={[styles.columnLabel, { flex: 2.4 }]}>Rütbe aralığı</Text>
-                    <Text style={[styles.columnLabel, { flex: 1.6 }]}>Aranan</Text>
-                    <Text style={[styles.columnLabel, { width: 168, textAlign: 'right' }]}>Kalan süre</Text>
-                  </View>
-                )}
-              </View>
-            }
-            contentContainerStyle={[
-              styles.contentPadding,
-              isWeb && styles.webContentPadding,
-              filteredLobbies.length === 0 && styles.emptyFlex,
-            ]}
-            showsVerticalScrollIndicator={false}
-          />
-        )}
-
-        <CreateLobbyModal isVisible={isModalOpen} onClose={() => setIsModalOpen(false)} />
-      </View>
-    </SafeAreaView>
+    <View style={styles.root}>
+      {loading ? (
+        <Loading label="Lobiler yükleniyor" />
+      ) : (
+        <FlatList
+          data={filteredLobbies}
+          keyExtractor={(item) => item.id}
+          ListHeaderComponent={header}
+          renderItem={({ item, index }) => (
+            <Animated.View entering={Motion.enterDelayed(index)} layout={Motion.layout} style={!isPhone && styles.boardRow}>
+              <LobbyCard
+                lobbyId={item.id}
+                creatorId={item.creatorId}
+                gameMode={item.gameMode}
+                missingPlayers={item.missingPlayers}
+                roles={item.roles}
+                minRank={item.minRank}
+                maxRank={item.maxRank}
+                description={item.description}
+                createdAt={item.createdAt}
+              />
+            </Animated.View>
+          )}
+          ListEmptyComponent={
+            <EmptyState
+              icon="people-outline"
+              title={filtersActive ? 'Bu filtrelere uyan lobi yok' : 'Şu an açık lobi yok'}
+              body={filtersActive ? 'Filtreleri genişletmeyi dene ya da kendi lobini kur.' : 'İlk lobiyi sen kur, oyuncular istek göndersin.'}
+              action={
+                filtersActive ? (
+                  <Button title="Filtreleri temizle" variant="secondary" onPress={() => { setFilterMode('Tüm Modlar'); setFilterRank(RANKS[0]); }} />
+                ) : (
+                  <Button title="Lobi kur" icon="add" onPress={handleOpenCreateModal} />
+                )
+              }
+            />
+          }
+          ListFooterComponent={!isPhone && filteredLobbies.length > 0 ? <View style={styles.boardEnd} /> : null}
+          contentContainerStyle={[styles.content, { paddingHorizontal: gutter, paddingTop: isPhone ? 16 : 32 }]}
+          showsVerticalScrollIndicator={false}
+        />
+      )}
+      <CreateLobbyModal isVisible={isModalOpen} onClose={() => setIsModalOpen(false)} />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: Colors.background,
-  },
-  root: {
-    flex: 1,
-  },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: 16,
-  },
-  loadingText: {
-    color: Colors.gray,
-    fontSize: 14,
-  },
-  listHeader: {
-    marginBottom: 8,
-  },
-  contentPadding: {
-    padding: 20,
-    paddingBottom: 20,
-  },
-  webContentPadding: {
-    width: '100%',
-    maxWidth: 1180,
-    alignSelf: 'center',
-    paddingHorizontal: 32,
-    paddingTop: 40,
-  },
-  emptyFlex: {
-    flexGrow: 1,
-  },
-  emptyContainer: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 80,
-    gap: 12,
-  },
-  emptyTitle: {
-    color: Colors.text,
-    fontSize: 18,
-    fontWeight: '700',
-  },
-  emptySubtitle: {
-    color: Colors.gray,
-    fontSize: 14,
-  },
-  titleRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    justifyContent: 'space-between',
-    marginBottom: 24,
-  },
-  pageTitle: {
-    color: Colors.text,
-    fontSize: 40,
-    fontWeight: '700',
-    lineHeight: 44,
-  },
-  pageMeta: {
-    color: Colors.gray,
-    fontSize: 14,
-    marginTop: 4,
-  },
-  createButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: Colors.primary,
-    paddingLeft: 16,
-    paddingRight: 20,
-    height: 44,
-    borderRadius: 6,
-  },
-  createButtonText: {
-    color: Colors.background,
-    fontSize: 16,
-    fontWeight: '700',
-  },
-  filtersRow: {
-    flexDirection: 'row',
-    gap: 8,
-    marginBottom: 16,
-  },
-  filterButton: {
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    paddingHorizontal: 14,
-    height: 38,
-    borderRadius: 6,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  filterButtonText: {
-    color: Colors.text,
-    fontSize: 14,
-    fontWeight: '500',
-  },
+  root: { flex: 1, backgroundColor: Colors.background },
+  content: { width: '100%', maxWidth: MaxWidth.page, alignSelf: 'center', paddingBottom: 48, flexGrow: 1 },
+  chips: { gap: 8 },
   columnHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 16,
+    marginTop: 24,
     paddingHorizontal: 20,
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
-  },
-  columnLabel: {
-    color: Colors.gray,
-    fontSize: 13,
-    fontWeight: '500',
-  },
-  // Dropdown Styles
-  dropdownMenu: {
-    position: 'absolute',
-    top: 42,
-    left: 0,
-    width: 220,
-    maxHeight: 250,
+    paddingVertical: 12,
     backgroundColor: Colors.surface,
-    borderRadius: 6,
     borderWidth: 1,
+    borderBottomWidth: 0,
     borderColor: Colors.border,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 10,
-    elevation: 5,
-    overflow: 'hidden',
+    borderTopLeftRadius: Radius.lg,
+    borderTopRightRadius: Radius.lg,
   },
-  dropdownScrollView: {
-    maxHeight: 238,
-  },
-  dropdownItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-  },
-  dropdownItemSelected: {
-    backgroundColor: 'rgba(255, 70, 85, 0.05)',
-  },
-  dropdownItemText: {
-    color: Colors.text,
-    fontSize: 14,
-    fontWeight: '500',
-  },
-  dropdownItemTextSelected: {
-    color: Colors.primary,
-    fontWeight: '600',
-  },
-  filterButtonActive: {
-    borderColor: Colors.primary,
-  },
-  dropdownBackdrop: {
-    position: 'absolute',
-    top: -1000,
-    left: -1000,
-    right: -1000,
-    bottom: -3000,
-    backgroundColor: 'transparent',
-    zIndex: 5,
-  },
+  columnLabel: { color: Colors.gray, fontSize: 13, fontWeight: '500' },
+  boardRow: { backgroundColor: Colors.surface, borderLeftWidth: 1, borderRightWidth: 1, borderColor: Colors.border },
+  boardEnd: { height: 12, backgroundColor: Colors.surface, borderWidth: 1, borderTopWidth: 0, borderColor: Colors.border, borderBottomLeftRadius: Radius.lg, borderBottomRightRadius: Radius.lg },
 });

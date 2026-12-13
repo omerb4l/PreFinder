@@ -1,149 +1,111 @@
 import { Tabs } from 'expo-router';
 import React, { useState, useEffect } from 'react';
-import { View, StyleSheet, Platform, useWindowDimensions, TouchableOpacity } from 'react-native';
+import { View, StyleSheet, Platform } from 'react-native';
 import { Text } from '@/components/ui/AppText';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, getThemeMode, subscribeTheme, toggleTheme } from '@/constants/theme';
+import { Colors, Radius, getThemeMode, subscribeTheme } from '@/constants/theme';
 import { TopNavBar } from '@/components/TopNavBar';
 import { NotificationsModal } from '@/components/NotificationsModal';
 import { CreateLobbyModal } from '@/components/CreateLobbyModal';
 import { PlayerVerificationToast } from '@/components/PlayerVerificationToast';
 import { FloatingChat } from '@/components/FloatingChat';
-import { AIChatbot } from '@/components/AIChatbot';
+import { IconButton } from '@/components/ui/kit';
+import { useLayout } from '@/components/ui/useLayout';
 import { auth, db } from '@/firebaseConfig';
 import { collection, query, where, onSnapshot } from 'firebase/firestore';
 
+type IconName = React.ComponentProps<typeof Ionicons>['name'];
+
+const tabIcon = (name: IconName, active: IconName) => {
+  const TabIcon = ({ color, focused }: { color: string; focused: boolean }) => (
+    <Ionicons size={23} name={focused ? active : name} color={color} />
+  );
+  return TabIcon;
+};
+
 export default function TabLayout() {
-  const { width } = useWindowDimensions();
-  const isMobile = width < 768;
+  const { isPhone } = useLayout();
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const [isLobbyModalOpen, setIsLobbyModalOpen] = useState(false);
-  const [isAIChatbotOpen, setIsAIChatbotOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
-  const [themeMode, setThemeMode] = useState(getThemeMode());
+  const [, setThemeMode] = useState(getThemeMode());
 
-  useEffect(() => {
-    const unsubscribeTheme = subscribeTheme((newTheme) => {
-      setThemeMode(newTheme);
-    });
-    return () => unsubscribeTheme();
-  }, []);
+  useEffect(() => subscribeTheme((t) => setThemeMode(t)), []);
 
   useEffect(() => {
     const user = auth.currentUser;
     if (!user) return;
 
-    const qIncoming = query(
-      collection(db, 'requests'),
-      where('receiverId', '==', user.uid),
-      where('status', '==', 'pending')
-    );
-
-    const qAccepted = query(
-      collection(db, 'requests'),
-      where('requesterId', '==', user.uid),
-      where('status', '==', 'accepted')
-    );
+    const qIncoming = query(collection(db, 'requests'), where('receiverId', '==', user.uid), where('status', '==', 'pending'));
+    const qAccepted = query(collection(db, 'requests'), where('requesterId', '==', user.uid), where('status', '==', 'accepted'));
 
     let incomingCount = 0;
     let acceptedCount = 0;
-
     const unsubIncoming = onSnapshot(qIncoming, (snapshot) => {
       incomingCount = snapshot.docs.length;
       setUnreadCount(incomingCount + acceptedCount);
     });
-
     const unsubAccepted = onSnapshot(qAccepted, (snapshot) => {
       acceptedCount = snapshot.docs.length;
       setUnreadCount(incomingCount + acceptedCount);
     });
-
     return () => {
       unsubIncoming();
       unsubAccepted();
     };
   }, []);
 
-  // Mobile Header Component
-  const MobileHeader = () => (
-    <SafeAreaView style={[styles.mobileHeaderWrapper, { backgroundColor: Colors.background, borderBottomColor: Colors.border }]} edges={['top', 'left', 'right']}>
-      <View style={styles.mobileHeader}>
-        <Text style={styles.logoText}>PreFinder</Text>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-          <TouchableOpacity 
-            onPress={() => setIsAIChatbotOpen(true)}
-            style={styles.iconButton}
-          >
-            <Ionicons name="sparkles-outline" size={24} color={Colors.primary} />
-          </TouchableOpacity>
-
-          <TouchableOpacity 
-            onPress={() => setIsNotificationsOpen(true)}
-            style={styles.iconButton}
-          >
-            <View>
-              <Ionicons name="notifications-outline" size={24} color={Colors.text} />
-              {unreadCount > 0 && <View style={styles.badge} />}
-            </View>
-          </TouchableOpacity>
-        </View>
-      </View>
-    </SafeAreaView>
-  );
-
   return (
-    <View style={[styles.container, { backgroundColor: Colors.background }]}>
-      {/* Conditional Desktop Nav */}
-      {!isMobile && (
-        <TopNavBar 
-          onOpenNotifications={() => setIsNotificationsOpen(true)} 
-          onOpenAIChatbot={() => setIsAIChatbotOpen(true)}
-          hasUnread={unreadCount > 0} 
+    <View style={styles.container}>
+      {!isPhone && (
+        <TopNavBar
+          onOpenNotifications={() => setIsNotificationsOpen(true)}
+          onCreateLobby={() => setIsLobbyModalOpen(true)}
+          hasUnread={unreadCount > 0}
         />
       )}
-      
-      {/* Conditional Mobile Header */}
-      {isMobile && <MobileHeader />}
-      
+
+      {isPhone && (
+        <SafeAreaView style={styles.mobileHeaderWrapper} edges={['top', 'left', 'right']}>
+          <View style={styles.mobileHeader}>
+            <Text style={styles.logoText}>PreFinder</Text>
+            <IconButton icon="notifications-outline" label="Bildirimler" dot={unreadCount > 0} onPress={() => setIsNotificationsOpen(true)} />
+          </View>
+        </SafeAreaView>
+      )}
+
       <Tabs
         screenOptions={{
+          headerShown: false,
           tabBarActiveTintColor: Colors.primary,
           tabBarInactiveTintColor: Colors.gray,
+          tabBarLabelStyle: { fontSize: 11, fontWeight: '600' },
           tabBarStyle: {
-            backgroundColor: Colors.background,
+            display: isPhone ? 'flex' : 'none',
+            backgroundColor: Colors.surface,
             borderTopWidth: 1,
             borderTopColor: Colors.border,
-            height: Platform.OS === 'ios' ? 88 : 65,
-            paddingBottom: Platform.OS === 'ios' ? 30 : 10,
-            display: isMobile ? 'flex' : 'none',
+            height: Platform.OS === 'ios' ? 86 : 64,
+            paddingTop: 6,
+            paddingBottom: Platform.OS === 'ios' ? 28 : 8,
           },
-          headerShown: false,
-        }}>
-        <Tabs.Screen
-          name="index"
-          options={{
-            title: 'Lobiler',
-            tabBarIcon: ({ color }) => <Ionicons size={24} name="home" color={color} />,
-          }}
-        />
-        <Tabs.Screen
-          name="forum"
-          options={{
-            title: 'Forum',
-            tabBarIcon: ({ color }) => <Ionicons size={24} name="chatbubbles-outline" color={color} />,
-          }}
-        />
+          sceneStyle: { backgroundColor: Colors.background },
+        }}
+      >
+        <Tabs.Screen name="index" options={{ title: 'Lobiler', tabBarIcon: tabIcon('people-outline', 'people') }} />
+        <Tabs.Screen name="forum" options={{ title: 'Forum', tabBarIcon: tabIcon('chatbubbles-outline', 'chatbubbles') }} />
         <Tabs.Screen
           name="create"
           options={{
-            title: 'Lobi Kur',
+            title: 'Lobi kur',
+            tabBarLabel: () => null,
+            tabBarAccessibilityLabel: 'Lobi kur',
             tabBarIcon: () => (
-              <View style={styles.createTabButton}>
-                <Ionicons size={24} name="add" color={Colors.background} />
+              <View style={styles.createTab}>
+                <Ionicons size={26} name="add" color={Colors.background} />
               </View>
             ),
-            tabBarLabel: () => null,
           }}
           listeners={{
             tabPress: (e) => {
@@ -152,90 +114,30 @@ export default function TabLayout() {
             },
           }}
         />
-        <Tabs.Screen
-          name="report"
-          options={{
-            title: 'Şikayet',
-            tabBarIcon: ({ color }) => <Ionicons size={24} name="flag-outline" color={color} />,
-          }}
-        />
-        <Tabs.Screen
-          name="profile"
-          options={{
-            title: 'Profil',
-            tabBarIcon: ({ color }) => <Ionicons size={24} name="person" color={color} />,
-          }}
-        />
+        <Tabs.Screen name="report" options={{ title: 'Şikayet', tabBarIcon: tabIcon('flag-outline', 'flag') }} />
+        <Tabs.Screen name="profile" options={{ title: 'Profil', tabBarIcon: tabIcon('person-outline', 'person') }} />
       </Tabs>
 
-      <NotificationsModal 
-        isVisible={isNotificationsOpen} 
-        onClose={() => setIsNotificationsOpen(false)} 
-      />
-
-      <CreateLobbyModal 
-        isVisible={isLobbyModalOpen} 
-        onClose={() => setIsLobbyModalOpen(false)} 
-      />
-
+      <NotificationsModal isVisible={isNotificationsOpen} onClose={() => setIsNotificationsOpen(false)} />
+      <CreateLobbyModal isVisible={isLobbyModalOpen} onClose={() => setIsLobbyModalOpen(false)} />
       <PlayerVerificationToast />
-
       <FloatingChat />
-
-      <AIChatbot 
-        isVisible={isAIChatbotOpen}
-        onClose={() => setIsAIChatbotOpen(false)}
-      />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: Colors.background,
-  },
-  mobileHeaderWrapper: {
-    backgroundColor: Colors.surface,
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.05)',
-  },
-  mobileHeader: {
-    height: 60,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 20,
-  },
-  logoText: {
-    fontSize: 22,
-    fontWeight: '700',
-    color: Colors.primary,
-  },
-  logoAccent: {
-    color: Colors.primary,
-  },
-  iconButton: {
-    padding: 8,
-  },
-  badge: {
-    position: 'absolute',
-    top: 0,
-    right: 2,
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: Colors.danger,
-    borderWidth: 1,
-    borderColor: Colors.surface,
-  },
-  createTabButton: {
-    backgroundColor: Colors.primary,
+  container: { flex: 1, backgroundColor: Colors.background },
+  mobileHeaderWrapper: { backgroundColor: Colors.background, borderBottomWidth: 1, borderBottomColor: Colors.border },
+  mobileHeader: { height: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16 },
+  logoText: { fontSize: 24, fontWeight: '700', color: Colors.primary },
+  createTab: {
     width: 48,
-    height: 48,
-    borderRadius: 8,
-    justifyContent: 'center',
+    height: 40,
+    borderRadius: Radius.md,
+    backgroundColor: Colors.primary,
     alignItems: 'center',
-    marginBottom: Platform.OS === 'ios' ? 0 : 5,
+    justifyContent: 'center',
+    marginTop: Platform.OS === 'ios' ? 6 : 2,
   },
 });
