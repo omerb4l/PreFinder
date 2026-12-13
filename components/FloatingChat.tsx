@@ -26,6 +26,7 @@ import {
   doc, 
   getDoc 
 } from 'firebase/firestore';
+import { isWithinLobbyLifetime } from '@/services/matchService';
 
 interface MessageItem {
   id: string;
@@ -40,6 +41,7 @@ interface ActiveChatItem {
   requesterId: string;
   receiverId: string;
   status: string;
+  createdAt?: any;
 }
 
 interface UserProfile {
@@ -62,6 +64,9 @@ export const FloatingChat = () => {
   const [hasNewMessage, setHasNewMessage] = useState(false);
 
   const scrollViewRef = useRef<ScrollView>(null);
+  const isOpenRef = useRef(isOpen);
+  const lastSeenMessageIdRef = useRef<Record<string, string>>({});
+  isOpenRef.current = isOpen;
   const currentUserId = auth.currentUser?.uid;
 
   // 1. Listen for active accepted requests (both as requester and receiver)
@@ -73,13 +78,13 @@ export const FloatingChat = () => {
 
     const qRequester = query(
       collection(db, 'requests'),
-      where('status', '==', 'accepted'),
+      where('status', 'in', ['accepted', 'verified']),
       where('requesterId', '==', currentUserId)
     );
 
     const qReceiver = query(
       collection(db, 'requests'),
-      where('status', '==', 'accepted'),
+      where('status', 'in', ['accepted', 'verified']),
       where('receiverId', '==', currentUserId)
     );
 
@@ -87,14 +92,14 @@ export const FloatingChat = () => {
     let list2: ActiveChatItem[] = [];
 
     const mergeLists = () => {
-      const combined = [...list1, ...list2];
+      // A chat lives as long as its lobby window (3h), whether or not the leader has
+      // already confirmed the player.
+      const combined = [...list1, ...list2].filter((c) => isWithinLobbyLifetime(c.createdAt));
       const unique = combined.filter((v, i, a) => a.findIndex(t => t.id === v.id) === i);
       setActiveChats(unique);
 
-      // If the selected chat is no longer active, close the window
-      if (selectedChatId && !unique.some(c => c.id === selectedChatId)) {
-        setSelectedChatId(null);
-      }
+      // If the selected chat is no longer active, clear the selection
+      setSelectedChatId((current) => (current && !unique.some(c => c.id === current) ? null : current));
     };
 
     const unsub1 = onSnapshot(qRequester, (snapshot) => {
@@ -117,7 +122,7 @@ export const FloatingChat = () => {
       unsub1();
       unsub2();
     };
-  }, [currentUserId, selectedChatId]);
+  }, [currentUserId]);
 
   // 2. Fetch missing user profiles
   useEffect(() => {
@@ -195,10 +200,14 @@ export const FloatingChat = () => {
       setMessages(fetchedMessages);
       setLoadingMessages(false);
 
-      // Trigger notification badge if chat is collapsed and new message arrived from other user
-      if (fetchedMessages.length > 0 && !isOpen) {
-        const lastMsg = fetchedMessages[fetchedMessages.length - 1];
-        if (lastMsg.senderId !== currentUserId) {
+      // Show the badge only for a message from the other player that arrived after the
+      // last one this user has seen (old history no longer lights it up).
+      const lastMsg = fetchedMessages[fetchedMessages.length - 1];
+      if (lastMsg) {
+        const seen = lastSeenMessageIdRef.current[selectedChatId];
+        if (isOpenRef.current || seen === undefined) {
+          lastSeenMessageIdRef.current[selectedChatId] = lastMsg.id;
+        } else if (seen !== lastMsg.id && lastMsg.senderId !== currentUserId) {
           setHasNewMessage(true);
         }
       }
@@ -213,7 +222,7 @@ export const FloatingChat = () => {
     });
 
     return () => unsubscribe();
-  }, [selectedChatId, isOpen, currentUserId]);
+  }, [selectedChatId, currentUserId]);
 
   const handleSend = async () => {
     if (!selectedChatId || !inputText.trim() || !currentUserId) return;
@@ -266,6 +275,9 @@ export const FloatingChat = () => {
           onPress={() => {
             setIsOpen(true);
             setHasNewMessage(false);
+            if (selectedChatId && messages.length > 0) {
+              lastSeenMessageIdRef.current[selectedChatId] = messages[messages.length - 1].id;
+            }
           }}
         >
           <Ionicons name="chatbubbles" size={24} color={Colors.background} />

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, Modal, TouchableOpacity, ScrollView, Platform, ActivityIndicator, Image } from 'react-native';
+import { View, Text, StyleSheet, Modal, TouchableOpacity, ScrollView, Platform, ActivityIndicator, Image, Alert } from 'react-native';
 import { Colors } from '@/constants/theme';
 import { Ionicons } from '@expo/vector-icons';
 import Animated, { FadeInDown } from 'react-native-reanimated';
@@ -7,6 +7,7 @@ import * as Clipboard from 'expo-clipboard';
 import { auth, db } from '@/firebaseConfig';
 import { collection, query, where, onSnapshot, doc, updateDoc, getDoc } from 'firebase/firestore';
 import { useRouter } from 'expo-router';
+import { acceptJoinRequest, isWithinLobbyLifetime, LobbyFullError } from '@/services/matchService';
 
 import { VALORANT_RANKS, RankType } from '@/constants/ranks';
 
@@ -59,7 +60,7 @@ export const NotificationsModal = ({ isVisible, onClose }: NotificationsModalPro
 
           let requesterName = 'Bilinmeyen';
           let requesterPhoto = null;
-          let requesterRank: RankType = 'platinum';
+          let requesterRank: RankType | undefined;
           let requesterVerified = false;
           
           try {
@@ -69,7 +70,7 @@ export const NotificationsModal = ({ isVisible, onClose }: NotificationsModalPro
               const uData = userSnap.data();
               requesterName = uData.username || 'Bilinmeyen';
               requesterPhoto = uData.profilePicBase64 || null;
-              requesterRank = uData.rank || 'platinum';
+              requesterRank = uData.rank && uData.rank in VALORANT_RANKS ? uData.rank : undefined;
               requesterVerified = uData.verificationStatus === 'verified';
             }
           } catch (err) {
@@ -102,12 +103,15 @@ export const NotificationsModal = ({ isVisible, onClose }: NotificationsModalPro
     const qAccepted = query(
       collection(db, 'requests'),
       where('requesterId', '==', user.uid),
-      where('status', '==', 'accepted')
+      where('status', 'in', ['accepted', 'verified'])
     );
 
     const unsubAccepted = onSnapshot(qAccepted, async (snapshot) => {
       try {
-        const acceptedDataPromises = snapshot.docs.map(async (requestDoc) => {
+        // Keep the party code visible for the lobby's whole lifetime, even after the leader
+        // has confirmed the player (status 'verified').
+        const liveDocs = snapshot.docs.filter((d) => isWithinLobbyLifetime(d.data().createdAt));
+        const acceptedDataPromises = liveDocs.map(async (requestDoc) => {
           const data = requestDoc.data();
           if (!data) return null;
           let partyCode = 'Bilinmiyor';
@@ -174,11 +178,18 @@ export const NotificationsModal = ({ isVisible, onClose }: NotificationsModalPro
 
   const handleAction = async (requestId: string, action: 'accepted' | 'rejected') => {
     try {
-      const requestRef = doc(db, 'requests', requestId);
-      await updateDoc(requestRef, { status: action });
+      if (action === 'accepted') {
+        await acceptJoinRequest(requestId);
+      } else {
+        await updateDoc(doc(db, 'requests', requestId), { status: 'rejected' });
+      }
     } catch (error) {
-      console.error('Error updating request:', error);
-      if (Platform.OS === 'web') window.alert('İşlem başarısız oldu.');
+      const msg = error instanceof LobbyFullError
+        ? 'Lobiniz dolu. Yeni oyuncu kabul etmek için eksik kişi sayısı kadar oyuncu zaten kabul edildi.'
+        : 'İşlem başarısız oldu.';
+      if (!(error instanceof LobbyFullError)) console.error('Error updating request:', error);
+      if (Platform.OS === 'web') window.alert(msg);
+      else Alert.alert('Hata', msg);
     }
   };
 

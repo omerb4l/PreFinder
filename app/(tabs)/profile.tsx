@@ -6,6 +6,7 @@ import { Colors, getThemeMode, subscribeTheme } from '@/constants/theme';
 import { Ionicons } from '@expo/vector-icons';
 import { VALORANT_RANKS } from '@/constants/ranks';
 import { auth, db } from '@/firebaseConfig';
+import { rateTeammate } from '@/services/matchService';
 import { signOut } from 'firebase/auth';
 import { doc, onSnapshot, collection, query, where, getDocs, getDoc, updateDoc, addDoc, serverTimestamp } from 'firebase/firestore';
 import { EditProfileModal } from '@/components/EditProfileModal';
@@ -401,58 +402,15 @@ export default function ProfileScreen() {
       const match = matches.find(m => m.id === matchId);
       if (!match) return;
 
-      const isLeader = user.uid === match.leaderId;
-      const teammateId = match.teammateId;
-
-      const matchRef = doc(db, 'match_history', matchId);
-      if (isLeader) {
-        await updateDoc(matchRef, {
-          leaderRated: true,
-          leaderRating: state.rating,
-          leaderNote: state.note.trim()
-        });
-      } else {
-        await updateDoc(matchRef, {
-          playerRated: true,
-          playerRating: state.rating,
-          playerNote: state.note.trim()
-        });
-      }
-
-      const teammateRef = doc(db, 'users', teammateId);
-      const teammateSnap = await getDoc(teammateRef);
-
-      if (teammateSnap.exists()) {
-        const tData = teammateSnap.data();
-        const currentCount = tData.ratingCount || 0;
-        const currentRating = tData.rating || 5.0;
-        const newCount = currentCount + 1;
-        const newRating = ((currentRating * currentCount + state.rating) / newCount).toFixed(1);
-
-        await updateDoc(teammateRef, {
-          rating: parseFloat(newRating),
-          ratingCount: newCount
-        });
-      }
-
-      const trimmedNote = state.note.trim();
-      const isNegativeText = trimmedNote.toLowerCase().includes('toksik') || 
-                            trimmedNote.toLowerCase().includes('küfür') || 
-                            trimmedNote.toLowerCase().includes('troll') || 
-                            trimmedNote.toLowerCase().includes('feed');
-
-      if (state.rating <= 2 || isNegativeText) {
-        await addDoc(collection(db, 'reports'), {
-          reporterId: user.uid,
-          reportedRiotId: match.teammateRiotId || match.teammateName,
-          reason: state.rating <= 2 ? "Düşük Puanlı Oyuncu Değerlendirmesi" : "Değerlendirme Şikayeti (Yazılı)",
-          description: trimmedNote || `${state.rating} Yıldız Değerlendirmesi`,
-          videoLink: "",
-          evidenceImageBase64: null,
-          status: 'pending',
-          timestamp: serverTimestamp(),
-        });
-      }
+      await rateTeammate({
+        matchId,
+        raterId: user.uid,
+        leaderId: match.leaderId,
+        teammateId: match.teammateId,
+        teammateLabel: match.teammateRiotId || match.teammateName,
+        rating: state.rating,
+        note: state.note,
+      });
 
       if (Platform.OS === 'web') {
         window.alert('Değerlendirmeniz başarıyla kaydedildi.');
