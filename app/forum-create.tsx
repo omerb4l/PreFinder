@@ -1,12 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { View, StyleSheet, Image } from 'react-native';
-import Animated from 'react-native-reanimated';
-import { Text } from '@/components/ui/AppText';
-import { Colors, Radius } from '@/constants/theme';
-import { Button, Chip, Field, IconButton, Notice, Screen, StackHeader } from '@/components/ui/kit';
-import { PressableScale } from '@/components/ui/PressableScale';
-import { Motion } from '@/components/ui/motion';
-import { notify } from '@/components/ui/dialogs';
+import { View, Text, StyleSheet, TextInput, TouchableOpacity, ScrollView, Image, ActivityIndicator, Alert, Platform, useWindowDimensions } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Colors } from '@/constants/theme';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
@@ -17,6 +12,8 @@ const CATEGORIES = ["Haberler", "Rehberler", "Takım Bul", "Sohbet", "Taktikler"
 
 export default function CreatePostScreen() {
   const router = useRouter();
+  const { width } = useWindowDimensions();
+  const isWeb = Platform.OS === 'web' && width >= 768;
 
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
@@ -46,15 +43,18 @@ export default function CreatePostScreen() {
     fetchUserRiotId();
   }, []);
 
-  const [error, setError] = useState('');
-  const goBack = () => (router.canGoBack() ? router.back() : router.replace('/forum'));
-
   const pickImage = async () => {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (status !== 'granted') {
-      notify('Fotoğraf eklemek için galeri izni vermen gerekiyor.', 'İzin gerekli');
+      const msg = 'Fotoğraf seçmek için galeri izni vermeniz gerekmektedir.';
+      if (Platform.OS === 'web') {
+        window.alert(msg);
+      } else {
+        Alert.alert('İzin Gerekli', msg);
+      }
       return;
     }
+
     try {
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
@@ -62,22 +62,40 @@ export default function CreatePostScreen() {
         quality: 0.3,
         base64: true,
       });
+
       if (!result.canceled && result.assets && result.assets[0]) {
         setBase64Image(result.assets[0].base64 || null);
       }
     } catch (err) {
-      console.error('Error picking image:', err);
+      console.error("Error picking image:", err);
     }
   };
 
   const handleCreate = async () => {
     const user = auth.currentUser;
-    if (!user) return setError('Konu açmak için giriş yapman gerekiyor.');
-    if (!title.trim()) return setError('Konuya bir başlık yaz.');
-    if (!content.trim()) return setError('Konunun içeriğini yaz.');
+    if (!user) {
+      const msg = 'Paylaşım yapmak için giriş yapmalısınız.';
+      if (Platform.OS === 'web') window.alert(msg);
+      else Alert.alert('Hata', msg);
+      return;
+    }
 
-    setError('');
+    if (!title.trim()) {
+      const msg = 'Lütfen konunun başlığını yazın.';
+      if (Platform.OS === 'web') window.alert(msg);
+      else Alert.alert('Eksik Alan', msg);
+      return;
+    }
+
+    if (!content.trim()) {
+      const msg = 'Lütfen konunun içeriğini yazın.';
+      if (Platform.OS === 'web') window.alert(msg);
+      else Alert.alert('Eksik Alan', msg);
+      return;
+    }
+
     setLoading(true);
+
     try {
       await addDoc(collection(db, 'forum_posts'), {
         title: title.trim(),
@@ -91,66 +109,249 @@ export default function CreatePostScreen() {
         commentsCount: 0,
         likedBy: [],
       });
-      goBack();
-    } catch (err) {
-      console.error('Failed to create forum post:', err);
-      setError('Konu açılamadı. Tekrar dene.');
+
+      const successMsg = 'Konu başarıyla açıldı.';
+      if (Platform.OS === 'web') {
+        window.alert(successMsg);
+      } else {
+        Alert.alert('Başarılı', successMsg);
+      }
+
+      router.back();
+    } catch (error) {
+      console.error("Failed to create forum post:", error);
+      const errMsg = 'Gönderi oluşturulurken bir hata oluştu.';
+      if (Platform.OS === 'web') window.alert(errMsg);
+      else Alert.alert('Hata', errMsg);
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <View style={styles.root}>
-      <StackHeader title="Yeni konu" onBack={goBack} />
-      <Screen width="narrow">
+    <SafeAreaView style={styles.safeArea}>
+      <View style={[styles.header, isWeb && styles.webHeader]}>
+        <TouchableOpacity style={styles.backButton} onPress={() => router.back()}>
+          <Ionicons name="arrow-back" size={24} color={Colors.text} />
+        </TouchableOpacity>
+        <Text style={styles.headerTitle}>Yeni Konu Aç</Text>
+        <View style={{ width: 40 }} />
+      </View>
+
+      <ScrollView 
+        contentContainerStyle={[styles.container, isWeb && styles.webContainer]}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Title input */}
+        <Text style={styles.label}>Başlık</Text>
+        <TextInput
+          style={styles.input}
+          placeholder="Konu başlığı yazın..."
+          placeholderTextColor={Colors.gray}
+          value={title}
+          onChangeText={setTitle}
+          maxLength={100}
+        />
+
+        {/* Category selector */}
         <Text style={styles.label}>Kategori</Text>
-        <View style={styles.wrap}>
-          {CATEGORIES.map((c) => (
-            <Chip key={c} label={c} selected={category === c} onPress={() => setCategory(c)} />
+        <View style={styles.categoryList}>
+          {CATEGORIES.map((cat) => (
+            <TouchableOpacity
+              key={cat}
+              style={[
+                styles.categoryBadge,
+                category === cat && styles.categoryBadgeActive
+              ]}
+              onPress={() => setCategory(cat)}
+            >
+              <Text style={[
+                styles.categoryBadgeText,
+                category === cat && styles.categoryBadgeTextActive
+              ]}>
+                {cat}
+              </Text>
+            </TouchableOpacity>
           ))}
         </View>
 
-        <View style={styles.group}>
-          <Field label="Başlık" placeholder="Konuyu tek cümlede anlat" value={title} onChangeText={setTitle} maxLength={100} hint={`${title.length}/100`} />
-        </View>
+        {/* Content input */}
+        <Text style={styles.label}>İçerik</Text>
+        <TextInput
+          style={[styles.input, styles.contentInput]}
+          placeholder="İçerik yazın..."
+          placeholderTextColor={Colors.gray}
+          value={content}
+          onChangeText={setContent}
+          multiline
+          numberOfLines={8}
+          textAlignVertical="top"
+        />
 
-        <View style={styles.group}>
-          <Field label="İçerik" placeholder="Detayları yaz" value={content} onChangeText={setContent} multiline style={{ minHeight: 160 }} />
-        </View>
-
-        <Text style={styles.label}>Görsel</Text>
+        {/* Image Picker */}
+        <Text style={styles.label}>Görsel Ekle (Opsiyonel)</Text>
         {base64Image ? (
-          <Animated.View entering={Motion.fade} style={styles.preview}>
-            <Image source={{ uri: `data:image/jpeg;base64,${base64Image}` }} style={styles.previewImage} resizeMode="cover" />
-            <View style={styles.previewRemove}>
-              <IconButton icon="close" label="Görseli kaldır" onPress={() => setBase64Image(null)} size={36} />
-            </View>
-          </Animated.View>
+          <View style={styles.imagePreviewContainer}>
+            <Image 
+              source={{ uri: `data:image/jpeg;base64,${base64Image}` }} 
+              style={styles.previewImage} 
+            />
+            <TouchableOpacity 
+              style={styles.removeImageBtn} 
+              onPress={() => setBase64Image(null)}
+            >
+              <Ionicons name="close-circle" size={26} color={Colors.danger} />
+            </TouchableOpacity>
+          </View>
         ) : (
-          <PressableScale style={styles.upload} onPress={pickImage} scaleTo={0.99}>
-            <Ionicons name="image-outline" size={24} color={Colors.gray} />
-            <Text style={styles.uploadText}>Görsel ekle, isteğe bağlı</Text>
-          </PressableScale>
+          <TouchableOpacity style={styles.imagePickerBtn} onPress={pickImage}>
+            <Ionicons name="image-outline" size={28} color={Colors.primary} />
+            <Text style={styles.imagePickerText}>{"Galeri'den Görsel Seç"}</Text>
+          </TouchableOpacity>
         )}
 
-        <View style={{ marginTop: 28, gap: 10 }}>
-          {!!error && <Notice>{error}</Notice>}
-          <Button title="Konuyu paylaş" size="lg" full loading={loading} onPress={handleCreate} />
-        </View>
-      </Screen>
-    </View>
+        {/* Submit Button */}
+        <TouchableOpacity 
+          style={styles.submitBtn} 
+          onPress={handleCreate}
+          disabled={loading}
+        >
+          {loading ? (
+            <ActivityIndicator size="small" color="#0F1923" />
+          ) : (
+            <Text style={styles.submitBtnText}>Paylaş</Text>
+          )}
+        </TouchableOpacity>
+      </ScrollView>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: Colors.background },
-  label: { color: Colors.text, fontSize: 14, fontWeight: '600', marginBottom: 10 },
-  wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 22 },
-  group: { marginBottom: 20 },
-  upload: { height: 120, borderRadius: Radius.lg, borderWidth: 1.5, borderStyle: 'dashed', borderColor: Colors.border, alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: Colors.surface },
-  uploadText: { color: Colors.gray, fontSize: 14 },
-  preview: { borderRadius: Radius.lg, overflow: 'hidden', backgroundColor: Colors.surface },
-  previewImage: { width: '100%', aspectRatio: 16 / 9 },
-  previewRemove: { position: 'absolute', top: 10, right: 10 },
+  safeArea: {
+    flex: 1,
+    backgroundColor: Colors.background,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(255,255,255,0.05)',
+  },
+  webHeader: {
+    paddingHorizontal: '25%',
+    paddingVertical: 20,
+  },
+  backButton: {
+    padding: 8,
+  },
+  headerTitle: {
+    color: Colors.text,
+    fontSize: 18,
+    fontWeight: '900',
+  },
+  container: {
+    padding: 20,
+    gap: 16,
+  },
+  webContainer: {
+    paddingHorizontal: '25%',
+  },
+  label: {
+    color: Colors.text,
+    fontSize: 14,
+    fontWeight: '800',
+    marginBottom: 4,
+  },
+  input: {
+    backgroundColor: Colors.surface,
+    color: Colors.text,
+    borderRadius: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    fontSize: 14,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.05)',
+  },
+  contentInput: {
+    height: 150,
+    textAlignVertical: 'top',
+  },
+  categoryList: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 4,
+  },
+  categoryBadge: {
+    backgroundColor: Colors.background,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.08)',
+  },
+  categoryBadgeActive: {
+    backgroundColor: Colors.primary,
+    borderColor: Colors.primary,
+  },
+  categoryBadgeText: {
+    color: Colors.gray,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  categoryBadgeTextActive: {
+    color: Colors.background,
+  },
+  imagePickerBtn: {
+    backgroundColor: 'rgba(0, 255, 135, 0.05)',
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: Colors.primary,
+    borderRadius: 8,
+    height: 100,
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 8,
+  },
+  imagePickerText: {
+    color: Colors.primary,
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  imagePreviewContainer: {
+    position: 'relative',
+    height: 200,
+    borderRadius: 8,
+    overflow: 'hidden',
+    backgroundColor: Colors.surface,
+  },
+  previewImage: {
+    width: '100%',
+    height: '100%',
+    resizeMode: 'cover',
+  },
+  removeImageBtn: {
+    position: 'absolute',
+    top: 10,
+    right: 10,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    borderRadius: 15,
+  },
+  submitBtn: {
+    backgroundColor: Colors.primary,
+    height: 48,
+    borderRadius: 8,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginTop: 20,
+  },
+  submitBtnText: {
+    color: Colors.background,
+    fontSize: 16,
+    fontWeight: '900',
+  },
 });

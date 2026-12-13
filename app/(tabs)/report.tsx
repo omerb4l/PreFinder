@@ -1,26 +1,21 @@
 import React, { useState, useEffect } from 'react';
-import { View, StyleSheet, ScrollView, Image } from 'react-native';
-import Animated from 'react-native-reanimated';
-import { Text } from '@/components/ui/AppText';
-import { Colors, Radius } from '@/constants/theme';
-import { Avatar, Button, Chip, Field, IconButton, Loading, Notice, PageHeader, Screen } from '@/components/ui/kit';
-import { PressableScale } from '@/components/ui/PressableScale';
-import { Motion } from '@/components/ui/motion';
-import { useLayout } from '@/components/ui/useLayout';
-import { notify } from '@/components/ui/dialogs';
+import { View, Text, StyleSheet, TextInput, TouchableOpacity, ScrollView, Platform, useWindowDimensions, Image, Alert, ActivityIndicator } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Colors, getThemeMode, subscribeTheme } from '@/constants/theme';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { auth, db } from '@/firebaseConfig';
 import { collection, addDoc, serverTimestamp, query, where, getDocs, doc, getDoc } from 'firebase/firestore';
+import ShinyText from '@/components/ShinyText';
 
 const REASONS = [
-  "AFK ya da oyundan çıkma",
-  "Küfür ya da toksik davranış",
-  "Trol ya da sabotaj",
-  "Hile kullanımı",
-  "Sahte rütbe ya da smurf",
-  "Uygunsuz profil ya da isim",
-  "Uygulama içi spam",
+  "AFK / Oyundan Çıkma",
+  "Küfür / Toksik Davranış",
+  "Trol / Sabotaj",
+  "Hile Kullanımı (Aimbot/Wallhack)",
+  "Sahte Rütbe / Smurf",
+  "Uygunsuz Profil / İsim",
+  "Uygulama İçi Spam",
   "Diğer"
 ];
 
@@ -32,13 +27,19 @@ interface TeammateItem {
 }
 
 export default function ReportScreen() {
-  const { gutter } = useLayout();
-  const [error, setError] = useState('');
+  const { width } = useWindowDimensions();
+  const isWeb = Platform.OS === 'web' && width >= 768;
+
+  const [themeMode, setThemeMode] = useState(getThemeMode());
   
   const [teammates, setTeammates] = useState<TeammateItem[]>([]);
   const [loadingTeammates, setLoadingTeammates] = useState(true);
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
 
+  useEffect(() => {
+    const unsub = subscribeTheme((t) => setThemeMode(t));
+    return () => unsub();
+  }, []);
   const [selectedUserRiotId, setSelectedUserRiotId] = useState<string | null>(null);
   const [selectedReason, setSelectedReason] = useState('');
   const [explanation, setExplanation] = useState('');
@@ -136,8 +137,11 @@ export default function ReportScreen() {
   }, []);
 
   const showAlert = (title: string, message: string) => {
-    if (title === 'Hata') setError(message);
-    else notify(message, title);
+    if (Platform.OS === 'web') {
+      window.alert(`${title}: ${message}`);
+    } else {
+      Alert.alert(title, message);
+    }
   };
 
   const pickEvidenceImage = async () => {
@@ -171,7 +175,7 @@ export default function ReportScreen() {
     }
 
     if (!selectedUserId || !selectedReason) {
-      showAlert('Hata', 'Bildireceğin oyuncuyu ve nedeni seç.');
+      showAlert('Hata', 'Lütfen şikayet edilecek bir oyuncu ve şikayet nedenini seçin.');
       return;
     }
 
@@ -189,8 +193,7 @@ export default function ReportScreen() {
         timestamp: serverTimestamp(),
       });
 
-      setError('');
-      showAlert('Gönderildi', 'Bildirimin alındı. Admin ekibi inceleyecek.');
+      showAlert('Başarılı', 'Şikayetiniz alındı. İnceleme sonrası tarafınıza bilgi verilecektir.');
       
       // Reset form
       setSelectedUserId(null);
@@ -208,106 +211,402 @@ export default function ReportScreen() {
   };
 
   return (
-    <Screen width="narrow">
-      <PageHeader title="Oyuncu bildir" subtitle="Birlikte oynadığın biri kurallara uymadıysa admin ekibine bildir." />
-
-      <Text style={styles.label}>Kimi bildiriyorsun?</Text>
-      {loadingTeammates ? (
-        <Loading />
-      ) : teammates.length === 0 ? (
-        <View style={styles.box}>
-          <Ionicons name="people-outline" size={22} color={Colors.gray} />
-          <Text style={styles.boxText}>Henüz birlikte oynadığın bir oyuncu yok. Bir lobiye katılıp oynadıktan sonra burada görünür.</Text>
-        </View>
-      ) : (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -gutter }} contentContainerStyle={{ gap: 10, paddingHorizontal: gutter }}>
-          {teammates.map((item) => {
-            const isSelected = selectedUserId === item.uid;
-            return (
-              <PressableScale
-                key={item.uid}
-                style={[styles.mate, isSelected && styles.mateSelected]}
-                onPress={() => {
-                  if (isSelected) {
-                    setSelectedUserId(null);
-                    setSelectedUserRiotId(null);
-                  } else {
-                    setSelectedUserId(item.uid);
-                    setSelectedUserRiotId(item.riotId);
-                  }
-                }}
-                accessibilityState={{ selected: isSelected }}
-              >
-                <Avatar base64={item.profilePicBase64} size={40} name={item.username} />
-                <View style={{ minWidth: 0, maxWidth: 140 }}>
-                  <Text style={styles.mateName} numberOfLines={1}>{item.username}</Text>
-                  <Text style={styles.mateMeta} numberOfLines={1}>{item.riotId || 'Riot ID yok'}</Text>
-                </View>
-                {isSelected && <Ionicons name="checkmark-circle" size={18} color={Colors.primary} />}
-              </PressableScale>
-            );
-          })}
-        </ScrollView>
-      )}
-
-      <Text style={[styles.label, { marginTop: 24 }]}>Ne oldu?</Text>
-      <View style={styles.wrap}>
-        {REASONS.map((reason) => (
-          <Chip key={reason} label={reason} selected={selectedReason === reason} onPress={() => setSelectedReason(reason)} />
-        ))}
-      </View>
-
-      <View style={styles.group}>
-        <Field label="Açıklama, isteğe bağlı" placeholder="Kısaca anlat" value={explanation} onChangeText={setExplanation} multiline />
-      </View>
-
-      <View style={styles.group}>
-        <Field label="Video linki, isteğe bağlı" icon="link-outline" placeholder="YouTube, Medal, Twitch" value={videoLink} onChangeText={setVideoLink} autoCapitalize="none" autoCorrect={false} keyboardType="url" />
-      </View>
-
-      <Text style={styles.label}>Ekran görüntüsü, isteğe bağlı</Text>
-      {evidenceImage ? (
-        <Animated.View entering={Motion.fade} style={styles.preview}>
-          <Image source={{ uri: evidenceImage.uri }} style={styles.previewImage} resizeMode="cover" />
-          <View style={styles.previewRemove}>
-            <IconButton icon="trash-outline" label="Görseli kaldır" onPress={removeEvidenceImage} size={36} />
+    <SafeAreaView style={styles.safeArea} edges={['left', 'right']}>
+      <ScrollView 
+        style={styles.container} 
+        contentContainerStyle={[styles.contentPadding, isWeb && styles.webContentPadding]}
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={styles.formContainer}>
+          <View style={styles.header}>
+            <ShinyText
+              text="Oyuncu Şikayet Et"
+              style={styles.title}
+              speed={3}
+              delay={1.5}
+              color="#ECE8E1"
+              shineColor="#00FF87"
+            />
+            <Text style={styles.subtitle}>Sistemimizi temiz tutmamıza yardımcı olun.</Text>
           </View>
-        </Animated.View>
-      ) : (
-        <PressableScale style={styles.upload} onPress={pickEvidenceImage} scaleTo={0.99}>
-          <Ionicons name="image-outline" size={24} color={Colors.gray} />
-          <Text style={styles.uploadText}>Görsel ekle</Text>
-        </PressableScale>
-      )}
-      <Text style={styles.hint}>Video ya da görsel eklenen bildirimler önce incelenir.</Text>
 
-      <View style={{ marginTop: 28, gap: 12 }}>
-        {!!error && <Notice>{error}</Notice>}
-        <Button title="Bildirimi gönder" variant="danger" size="lg" full loading={loading} disabled={!selectedUserId || !selectedReason} onPress={handleSubmit} />
-        <View style={styles.footNote}>
-          <Ionicons name="shield-checkmark-outline" size={16} color={Colors.gray} />
-          <Text style={styles.hint}>Admin ekibi bildirimleri 24 saat içinde inceler.</Text>
+          <View style={styles.inputGroup}>
+            <Text style={styles.label}>Şikayet Edilecek Takım Arkadaşı</Text>
+            {loadingTeammates ? (
+              <ActivityIndicator size="small" color={Colors.primary} style={{ marginVertical: 10 }} />
+            ) : teammates.length === 0 ? (
+              <View style={styles.emptyTeammatesBox}>
+                <Ionicons name="people-outline" size={24} color={Colors.gray} />
+                <Text style={styles.emptyTeammatesText}>
+                  Şikayet edebileceğiniz, birlikte oynadığınız bir oyuncu bulunmamaktadır.
+                </Text>
+              </View>
+            ) : (
+              <ScrollView 
+                horizontal 
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.teammateListContainer}
+              >
+                {teammates.map((item) => {
+                  const isSelected = selectedUserId === item.uid;
+                  return (
+                    <TouchableOpacity
+                      key={item.uid}
+                      style={[
+                        styles.teammateCard,
+                        isSelected && styles.teammateCardActive
+                      ]}
+                      onPress={() => {
+                        if (isSelected) {
+                          setSelectedUserId(null);
+                          setSelectedUserRiotId(null);
+                        } else {
+                          setSelectedUserId(item.uid);
+                          setSelectedUserRiotId(item.riotId);
+                        }
+                      }}
+                    >
+                      <View style={styles.teammateAvatarWrapper}>
+                        {item.profilePicBase64 ? (
+                          <Image 
+                            source={{ uri: `data:image/jpeg;base64,${item.profilePicBase64}` }} 
+                            style={styles.teammateAvatar} 
+                          />
+                        ) : (
+                          <Ionicons name="person" size={16} color={isSelected ? Colors.text : Colors.gray} />
+                        )}
+                      </View>
+                      <View style={styles.teammateDetails}>
+                        <Text style={[styles.teammateUsername, isSelected && styles.teammateTextActive]}>
+                          {item.username}
+                        </Text>
+                        <Text style={[styles.teammateRiotIdText, isSelected && styles.teammateTextActive]}>
+                          {item.riotId || 'Riot ID Yok'}
+                        </Text>
+                      </View>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+            )}
+          </View>
+
+          <View style={styles.inputGroup}>
+            <Text style={styles.label}>Şikayet Nedeni</Text>
+            <View style={styles.reasonsGrid}>
+              {REASONS.map((reason) => (
+                <TouchableOpacity
+                  key={reason}
+                  style={[
+                    styles.reasonBadge,
+                    selectedReason === reason && styles.reasonBadgeActive
+                  ]}
+                  onPress={() => setSelectedReason(reason)}
+                >
+                  <Text style={[
+                    styles.reasonText,
+                    selectedReason === reason && styles.reasonTextActive
+                  ]}>
+                    {reason}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
+
+          <View style={styles.inputGroup}>
+            <Text style={styles.label}>Açıklama (İsteğe Bağlı)</Text>
+            <TextInput
+              style={[styles.input, styles.textArea]}
+              placeholder="Detayları buraya yazın..."
+              placeholderTextColor={Colors.gray}
+              value={explanation}
+              onChangeText={setExplanation}
+              multiline
+              numberOfLines={4}
+            />
+          </View>
+
+          <View style={styles.inputGroup}>
+            <Text style={styles.label}>Video Linki (İsteğe Bağlı)</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="YouTube, Medal, Twitch vb."
+              placeholderTextColor={Colors.gray}
+              value={videoLink}
+              onChangeText={setVideoLink}
+              autoCapitalize="none"
+              autoCorrect={false}
+            />
+          </View>
+
+          <View style={styles.inputGroup}>
+            <Text style={styles.label}>Kanıt Ekran Görüntüsü</Text>
+            {evidenceImage ? (
+              <View style={styles.evidenceContainer}>
+                <Image source={{ uri: evidenceImage.uri }} style={styles.evidencePreview} />
+                <TouchableOpacity style={styles.removeEvidenceBtn} onPress={removeEvidenceImage}>
+                  <Ionicons name="trash-outline" size={18} color={Colors.text} />
+                  <Text style={styles.removeEvidenceText}>Kaldır</Text>
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <TouchableOpacity style={styles.evidencePickerBtn} onPress={pickEvidenceImage}>
+                <Ionicons name="camera-outline" size={24} color={Colors.gray} />
+                <Text style={styles.evidencePickerText}>📷 Ekran Görüntüsü Ekle (İsteğe Bağlı)</Text>
+              </TouchableOpacity>
+            )}
+            <Text style={styles.disclaimerText}>
+              📌 Kanıt (fotoğraf veya video) içeren şikayetlerin incelenme ve işlem yapılma önceliği daha yüksektir.
+            </Text>
+          </View>
+
+          <TouchableOpacity 
+            style={[styles.submitBtn, (loading || !selectedUserId) && { opacity: 0.5 }]} 
+            activeOpacity={0.8}
+            onPress={handleSubmit}
+            disabled={loading || !selectedUserId}
+          >
+            <Text style={styles.submitBtnText}>
+              {loading ? 'Gönderiliyor...' : 'Şikayeti Gönder'}
+            </Text>
+          </TouchableOpacity>
+
+          <View style={styles.infoBox}>
+            <Ionicons name="shield-checkmark-outline" size={20} color={Colors.gray} />
+            <Text style={styles.infoText}>
+              Şikayetleriniz ekibimiz tarafından 24 saat içinde incelenir.
+            </Text>
+          </View>
         </View>
-      </View>
-    </Screen>
+      </ScrollView>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  label: { color: Colors.text, fontSize: 14, fontWeight: '600', marginBottom: 10 },
-  wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 22 },
-  group: { marginBottom: 20 },
-  box: { flexDirection: 'row', gap: 12, alignItems: 'center', padding: 16, borderRadius: Radius.lg, backgroundColor: Colors.surface, borderWidth: 1, borderColor: Colors.border },
-  boxText: { flex: 1, color: Colors.gray, fontSize: 14, lineHeight: 20 },
-  mate: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10, paddingRight: 14, borderRadius: Radius.lg, backgroundColor: Colors.surface, borderWidth: 1, borderColor: Colors.border },
-  mateSelected: { borderColor: Colors.primary, backgroundColor: Colors.primarySoft },
-  mateName: { color: Colors.text, fontSize: 14, fontWeight: '600' },
-  mateMeta: { color: Colors.gray, fontSize: 12 },
-  upload: { height: 110, borderRadius: Radius.lg, borderWidth: 1.5, borderStyle: 'dashed', borderColor: Colors.border, alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: Colors.surface },
-  uploadText: { color: Colors.gray, fontSize: 14 },
-  preview: { borderRadius: Radius.lg, overflow: 'hidden', backgroundColor: Colors.surface },
-  previewImage: { width: '100%', aspectRatio: 16 / 9 },
-  previewRemove: { position: 'absolute', top: 10, right: 10 },
-  hint: { color: Colors.gray, fontSize: 13, lineHeight: 18, marginTop: 8, flexShrink: 1 },
-  footNote: { flexDirection: 'row', alignItems: 'center', gap: 8, justifyContent: 'center' },
+  safeArea: {
+    flex: 1,
+    backgroundColor: Colors.background,
+  },
+  container: {
+    flex: 1,
+  },
+  contentPadding: {
+    padding: 20,
+  },
+  webContentPadding: {
+    paddingHorizontal: '25%',
+    paddingTop: 60,
+  },
+  formContainer: {
+    backgroundColor: Colors.surface,
+    borderRadius: 12,
+    padding: 24,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.05)',
+  },
+  header: {
+    marginBottom: 32,
+  },
+  title: {
+    color: Colors.text,
+    fontSize: 24,
+    fontWeight: '900',
+    marginBottom: 8,
+  },
+  subtitle: {
+    color: Colors.gray,
+    fontSize: 14,
+  },
+  inputGroup: {
+    marginBottom: 24,
+  },
+  label: {
+    color: Colors.text,
+    fontSize: 14,
+    fontWeight: '600',
+    marginBottom: 10,
+  },
+  input: {
+    backgroundColor: Colors.background,
+    color: Colors.text,
+    padding: 14,
+    borderRadius: 8,
+    fontSize: 14,
+  },
+  textArea: {
+    height: 100,
+    textAlignVertical: 'top',
+  },
+  reasonsGrid: {
+    gap: 8,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+  },
+  reasonBadge: {
+    backgroundColor: Colors.background,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.1)',
+  },
+  reasonBadgeActive: {
+    backgroundColor: Colors.danger,
+    borderColor: Colors.danger,
+  },
+  reasonText: {
+    color: Colors.gray,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  reasonTextActive: {
+    color: Colors.text,
+  },
+  evidenceContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: Colors.background,
+    padding: 10,
+    borderRadius: 8,
+  },
+  evidencePreview: {
+    width: 60,
+    height: 60,
+    borderRadius: 4,
+  },
+  removeEvidenceBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: 'rgba(255, 70, 85, 0.1)',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 6,
+  },
+  removeEvidenceText: {
+    color: Colors.danger,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  evidencePickerBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    backgroundColor: Colors.background,
+    padding: 16,
+    borderRadius: 8,
+    borderStyle: 'dashed',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.2)',
+  },
+  evidencePickerText: {
+    color: Colors.gray,
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  disclaimerText: {
+    color: Colors.gray,
+    fontSize: 11,
+    fontStyle: 'italic',
+    marginTop: 10,
+    lineHeight: 16,
+  },
+  submitBtn: {
+    backgroundColor: Colors.danger,
+    padding: 16,
+    borderRadius: 8,
+    alignItems: 'center',
+    marginTop: 12,
+  },
+  submitBtnText: {
+    color: Colors.text,
+    fontSize: 16,
+    fontWeight: '800',
+  },
+  infoBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginTop: 24,
+    padding: 16,
+    backgroundColor: 'rgba(255, 255, 255, 0.03)',
+    borderRadius: 8,
+  },
+  infoText: {
+    color: Colors.gray,
+    fontSize: 12,
+    flex: 1,
+  },
+  teammateListContainer: {
+    paddingVertical: 4,
+    gap: 10,
+    flexDirection: 'row',
+  },
+  teammateCard: {
+    backgroundColor: Colors.background,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.1)',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    minWidth: 155,
+  },
+  teammateCardActive: {
+    backgroundColor: Colors.danger,
+    borderColor: Colors.danger,
+  },
+  teammateAvatarWrapper: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: 'rgba(255,255,255,0.05)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    overflow: 'hidden',
+  },
+  teammateAvatar: {
+    width: '100%',
+    height: '100%',
+  },
+  teammateDetails: {
+    justifyContent: 'center',
+  },
+  teammateUsername: {
+    color: Colors.text,
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  teammateRiotIdText: {
+    color: Colors.gray,
+    fontSize: 11,
+    marginTop: 1,
+  },
+  teammateTextActive: {
+    color: Colors.text,
+  },
+  emptyTeammatesBox: {
+    backgroundColor: 'rgba(255,255,255,0.02)',
+    borderStyle: 'dashed',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.1)',
+    borderRadius: 8,
+    padding: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  emptyTeammatesText: {
+    color: Colors.gray,
+    fontSize: 12,
+    textAlign: 'center',
+    lineHeight: 16,
+  },
 });
+

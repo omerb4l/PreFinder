@@ -1,5 +1,4 @@
-import { View, StyleSheet } from 'react-native';
-import { Text } from '@/components/ui/AppText';
+import { View, Text, StyleSheet } from 'react-native';
 import { Colors } from '@/constants/theme';
 
 export default function CreateLobbyScreen() {

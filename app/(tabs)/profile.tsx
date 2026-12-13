@@ -1,21 +1,18 @@
 import React, { useState, useEffect } from 'react';
-import { View, StyleSheet, Image } from 'react-native';
-import { Text } from '@/components/ui/AppText';
+import { View, Text, StyleSheet, ScrollView, Image, Platform, useWindowDimensions, ActivityIndicator, TouchableOpacity, TextInput, Alert } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
-import { Colors, Radius } from '@/constants/theme';
-import { Avatar, Badge, Button, Card, EmptyState, Field, Loading, Screen, Segmented, StackHeader } from '@/components/ui/kit';
-import { PressableScale } from '@/components/ui/PressableScale';
-import { Motion } from '@/components/ui/motion';
-import { useLayout } from '@/components/ui/useLayout';
-import { confirmAsync, notify } from '@/components/ui/dialogs';
+import { Colors, getThemeMode, subscribeTheme } from '@/constants/theme';
 import { Ionicons } from '@expo/vector-icons';
 import { VALORANT_RANKS } from '@/constants/ranks';
 import { auth, db } from '@/firebaseConfig';
 import { rateTeammate } from '@/services/matchService';
 import { signOut } from 'firebase/auth';
-import { doc, onSnapshot, collection, query, where, getDocs, getDoc } from 'firebase/firestore';
+import { doc, onSnapshot, collection, query, where, getDocs, getDoc, updateDoc, addDoc, serverTimestamp } from 'firebase/firestore';
 import { EditProfileModal } from '@/components/EditProfileModal';
-import Animated from 'react-native-reanimated';
+import { PrimaryButton } from '@/components/PrimaryButton';
+import Animated, { FadeInDown } from 'react-native-reanimated';
+import { AnimatedTouchable } from '@/components/AnimatedTouchable';
 
 interface ReviewItem {
   id: string;
@@ -28,10 +25,17 @@ interface ReviewItem {
 }
 
 export default function ProfileScreen() {
-  const { isDesktop, isPhone } = useLayout();
+  const { width } = useWindowDimensions();
+  const isWeb = Platform.OS === 'web' && width >= 768;
   const router = useRouter();
   const { targetUserId } = useLocalSearchParams<{ targetUserId?: string }>();
 
+  const [themeMode, setThemeMode] = useState(getThemeMode());
+
+  useEffect(() => {
+    const unsub = subscribeTheme((t) => setThemeMode(t));
+    return () => unsub();
+  }, []);
 
   // Determine if viewing own profile
   const isOwnProfile = !targetUserId || targetUserId === auth.currentUser?.uid;
@@ -71,8 +75,19 @@ export default function ProfileScreen() {
       }
     };
 
-    if (await confirmAsync('Çıkış yap', 'Hesabından çıkış yapmak istediğine emin misin?', 'Çıkış yap', true)) {
-      await performSignOut();
+    if (Platform.OS === 'web') {
+      if (window.confirm("Çıkış yapmak istediğinize emin misiniz?")) {
+        await performSignOut();
+      }
+    } else {
+      Alert.alert(
+        "Çıkış Yap",
+        "Hesabınızdan çıkış yapmak istediğinize emin misiniz?",
+        [
+          { text: "İptal", style: "cancel" },
+          { text: "Çıkış Yap", style: "destructive", onPress: performSignOut }
+        ]
+      );
     }
   };
 
@@ -397,12 +412,21 @@ export default function ProfileScreen() {
         note: state.note,
       });
 
+      if (Platform.OS === 'web') {
+        window.alert('Değerlendirmeniz başarıyla kaydedildi.');
+      } else {
+        Alert.alert('Başarılı', 'Değerlendirmeniz başarıyla kaydedildi.');
+      }
 
       setMatches(prev => prev.map(m => m.id === matchId ? { ...m, alreadyRated: true } : m));
 
     } catch (error) {
       console.error('Error submitting teammate rating:', error);
-      notify('Değerlendirme kaydedilemedi. Tekrar dene.', 'Hata');
+      if (Platform.OS === 'web') {
+        window.alert('Değerlendirme kaydedilirken bir hata oluştu.');
+      } else {
+        Alert.alert('Hata', 'Değerlendirme kaydedilirken bir hata oluştu.');
+      }
     } finally {
       setRatingStates(prev => ({
         ...prev,
@@ -425,271 +449,1214 @@ export default function ProfileScreen() {
     }));
   };
 
-
-  const goBack = () => (router.canGoBack() ? router.back() : router.replace('/'));
+  const getRankColor = (rank: string) => {
+    if (!rank) return '#00FF87';
+    const r = rank.toLowerCase();
+    if (r.includes('iron') || r.includes('demir')) return '#7d7d7d';
+    if (r.includes('bronze') || r.includes('bronz')) return '#A47046';
+    if (r.includes('silver') || r.includes('gümüş')) return '#BAC4C4';
+    if (r.includes('gold') || r.includes('altın')) return '#E5C554';
+    if (r.includes('platinum') || r.includes('platin')) return '#4ABBB3';
+    if (r.includes('diamond') || r.includes('elmas')) return '#AD71F5';
+    if (r.includes('ascendant') || r.includes('yücelik')) return '#149E69';
+    if (r.includes('immortal') || r.includes('ölümsüz')) return '#B73D54';
+    if (r.includes('radiant') || r.includes('radyant')) return '#FFAA00';
+    return '#00FF87';
+  };
 
   if (loading) {
     return (
-      <View style={styles.root}>
-        {!isOwnProfile && <StackHeader title="Profil" onBack={goBack} />}
-        <Loading />
+      <View style={[styles.safeArea, { justifyContent: 'center', alignItems: 'center' }]}>
+        <ActivityIndicator size="large" color={Colors.primary} />
       </View>
     );
   }
 
   if (!userData) {
     return (
-      <View style={styles.root}>
-        {!isOwnProfile && <StackHeader title="Profil" onBack={goBack} />}
-        <EmptyState icon="person-outline" title="Oyuncu bulunamadı" body="Hesap silinmiş olabilir." />
+      <View style={[styles.safeArea, { justifyContent: 'center', alignItems: 'center' }]}>
+        <Text style={{ color: Colors.text }}>Oyuncu profili bulunamadı.</Text>
       </View>
     );
   }
 
-  const fmtDate = (ts: any, withTime = false) =>
-    ts?.toDate
-      ? ts.toDate().toLocaleString('tr-TR', withTime ? { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' } : { day: '2-digit', month: 'short', year: 'numeric' })
-      : '';
-
-  const stars = (score: number, size = 15) => (
-    <View style={{ flexDirection: 'row', gap: 2 }}>
-      {[1, 2, 3, 4, 5].map((i) => (
-        <Ionicons key={i} name={i <= Math.round(score) ? 'star' : 'star-outline'} size={size} color={i <= Math.round(score) ? Colors.primary : Colors.gray} />
-      ))}
-    </View>
-  );
-
-  const rank = userData.rank && VALORANT_RANKS[userData.rank as keyof typeof VALORANT_RANKS];
-  const ratingValue = calculatedAverage !== null ? String(calculatedAverage) : userData.rating ? Number(userData.rating).toFixed(1) : null;
-  const ROLE_NAMES: Record<string, string> = { Duelist: 'Düellocu', Sentinel: 'Gözcü', Initiator: 'Öncü', Controller: 'Kontrol uzmanı' };
-  const tab = profileTab === 'matches' ? 'matches' : activeTab;
-  const setTab = (k: 'reviews' | 'posts' | 'comments' | 'matches') => {
-    if (k === 'matches') setProfileTab('matches');
-    else {
-      setProfileTab('genel');
-      setActiveTab(k);
+  const renderStarIcons = (score: number) => {
+    const stars = [];
+    const rounded = Math.round(score);
+    for (let i = 1; i <= 5; i++) {
+      stars.push(
+        <Ionicons 
+          key={i} 
+          name={i <= rounded ? "star" : "star-outline"} 
+          size={16} 
+          color={i <= rounded ? "#FFD700" : Colors.gray} 
+        />
+      );
     }
+    return stars;
   };
 
-  const hero = (
-    <Card style={styles.hero}>
-      <View style={[styles.heroRow, isPhone && styles.heroRowPhone]}>
-        <Avatar base64={userData.profilePicBase64} size={isPhone ? 84 : 96} name={userData.riotId || userData.username} />
-        <View style={[styles.heroInfo, isPhone && { alignItems: 'center' }]}>
-          <Text style={[styles.heroName, isPhone && { textAlign: 'center' }]}>{userData.riotId || userData.username}</Text>
-          {!!userData.bio && <Text style={[styles.heroBio, isPhone && { textAlign: 'center' }]} numberOfLines={3}>{userData.bio}</Text>}
-          <View style={[styles.badges, isPhone && { justifyContent: 'center' }]}>
-            <Badge label={ratingValue ? `${ratingValue} puan, ${reviews.length} değerlendirme` : 'Henüz puan yok'} icon="star" tone={ratingValue ? 'primary' : 'neutral'} />
-            {userData.verificationStatus === 'verified' && <Badge label="Rütbe doğrulandı" icon="shield-checkmark" tone="success" />}
-          </View>
-        </View>
-      </View>
-      {isOwnProfile && (
-        <View style={[styles.heroActions, isPhone && { justifyContent: 'center' }]}>
-          <Button title="Profili düzenle" icon="create-outline" variant="secondary" size="sm" onPress={() => setIsEditModalVisible(true)} />
-          {userData.role === 'admin' && <Button title="Yönetim paneli" icon="shield-outline" variant="secondary" size="sm" onPress={() => router.push('/admin')} />}
-          <Button title="Çıkış yap" icon="log-out-outline" variant="ghost" size="sm" onPress={handleLogout} />
-        </View>
-      )}
-    </Card>
-  );
-
-  const side = (
-    <View style={{ gap: 12 }}>
-      <Card>
-        <Text style={styles.cardTitle}>Rütbe</Text>
-        <View style={styles.rankRow}>
-          {rank ? <Image source={rank.icon} style={styles.rankIcon} /> : <Ionicons name="trophy-outline" size={32} color={Colors.gray} />}
-          <View style={{ flex: 1 }}>
-            <Text style={styles.rankName}>{rank ? rank.name : 'Rütbe yok'}</Text>
-            {isOwnProfile && userData.verificationStatus === 'pending' && <Text style={styles.muted}>Onay bekleniyor</Text>}
-            {isOwnProfile && userData.verificationStatus === 'rejected' && <Text style={[styles.muted, { color: Colors.primary }]}>Onay reddedildi</Text>}
-          </View>
-        </View>
-        <Text style={[styles.cardTitle, { marginTop: 16 }]}>Roller</Text>
-        <View style={styles.wrap}>
-          {userData.mainAgents?.length ? (
-            userData.mainAgents.map((a: string) => <Badge key={a} label={ROLE_NAMES[a] ?? a} />)
-          ) : (
-            <Text style={styles.muted}>Rol seçilmedi</Text>
-          )}
-        </View>
-      </Card>
-      <Card>
-        <Text style={styles.cardTitle}>Lobiler</Text>
-        <View style={styles.statsRow}>
-          <View style={styles.stat}>
-            <Text style={styles.statNum}>{userData.lobbiesCreated || 0}</Text>
-            <Text style={styles.muted}>kurduğu</Text>
-          </View>
-          <View style={styles.statDivider} />
-          <View style={styles.stat}>
-            <Text style={styles.statNum}>{userData.lobbiesJoined || 0}</Text>
-            <Text style={styles.muted}>katıldığı</Text>
-          </View>
-        </View>
-      </Card>
-    </View>
-  );
-
-  const loadingFor = tab === 'reviews' ? loadingReviews : tab === 'posts' ? loadingPosts : tab === 'comments' ? loadingComments : loadingMatches;
-
-  const tabBody = loadingFor ? (
-    <Loading />
-  ) : tab === 'reviews' ? (
-    reviews.length === 0 ? (
-      <EmptyState icon="star-outline" title="Henüz değerlendirme yok" body="Birlikte oynayan oyuncular maçtan sonra puan verebilir." />
-    ) : (
-      reviews.map((item) => (
-        <Animated.View key={item.id} entering={Motion.fade} style={styles.listItem}>
-          <View style={styles.itemHead}>
-            <Avatar base64={item.reviewerPhoto} size={32} name={item.reviewerName} />
-            <Text style={styles.itemName} numberOfLines={1}>{item.reviewerName}</Text>
-            <Text style={styles.muted}>{fmtDate(item.timestamp)}</Text>
-          </View>
-          {stars(item.rating)}
-          {!!item.note.trim() && <Text style={styles.itemBody}>{item.note.trim()}</Text>}
-        </Animated.View>
-      ))
-    )
-  ) : tab === 'posts' ? (
-    userPosts.length === 0 ? (
-      <EmptyState icon="chatbox-outline" title="Henüz konu yok" body="Forumda açtığı konular burada görünür." />
-    ) : (
-      userPosts.map((post) => (
-        <Animated.View key={post.id} entering={Motion.fade}>
-          <PressableScale style={styles.listItem} scaleTo={0.99} onPress={() => router.push({ pathname: '/forum-detail', params: { postId: post.id } })}>
-            <View style={styles.itemHead}>
-              <Badge label={post.category} />
-              <View style={{ flex: 1 }} />
-              <Text style={styles.muted}>{fmtDate(post.createdAt)}</Text>
-            </View>
-            <Text style={styles.itemTitle} numberOfLines={2}>{post.title}</Text>
-            <Text style={styles.itemBodyMuted} numberOfLines={2}>{post.content}</Text>
-            <Text style={styles.muted}>{post.likesCount || 0} beğeni, {post.commentsCount || 0} yorum</Text>
-          </PressableScale>
-        </Animated.View>
-      ))
-    )
-  ) : tab === 'comments' ? (
-    userComments.length === 0 ? (
-      <EmptyState icon="chatbubbles-outline" title="Henüz yorum yok" body="Forumda yazdığı yorumlar burada görünür." />
-    ) : (
-      userComments.map((c) => (
-        <Animated.View key={c.id} entering={Motion.fade}>
-          <PressableScale style={styles.listItem} scaleTo={0.99} onPress={() => router.push({ pathname: '/forum-detail', params: { postId: c.postId } })}>
-            <View style={styles.itemHead}>
-              <Ionicons name="return-down-forward" size={15} color={Colors.gray} />
-              <Text style={[styles.muted, { flex: 1 }]} numberOfLines={1}>{c.postTitle}</Text>
-              <Text style={styles.muted}>{fmtDate(c.createdAt)}</Text>
-            </View>
-            <Text style={styles.itemBody}>{c.content}</Text>
-          </PressableScale>
-        </Animated.View>
-      ))
-    )
-  ) : matches.length === 0 ? (
-    <EmptyState icon="people-outline" title="Henüz maç yok" body="Bir lobide onaylanan maçların burada listelenir." />
-  ) : (
-    matches.map((item) => {
-      const state = ratingStates[item.id] || { rating: 5, note: '', submitting: false };
-      return (
-        <Animated.View key={item.id} entering={Motion.fade} layout={Motion.layout} style={styles.listItem}>
-          <View style={styles.itemHead}>
-            <Avatar base64={item.teammatePhoto} size={40} name={item.teammateRiotId || item.teammateName} />
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <Text style={styles.itemName} numberOfLines={1}>{item.teammateRiotId || item.teammateName}</Text>
-              <Text style={styles.muted}>{fmtDate(item.timestamp, true)}</Text>
-            </View>
-            {item.alreadyRated && <Badge label="Puanlandı" icon="checkmark" tone="success" />}
-            {!item.alreadyRated && item.isExpired && <Badge label="Süre doldu" />}
-          </View>
-          {!item.alreadyRated && !item.isExpired && isOwnProfile && (
-            <View style={styles.rateBox}>
-              <Text style={styles.cardTitle}>Bu oyuncuyu puanla</Text>
-              <View style={styles.starRow}>
-                {[1, 2, 3, 4, 5].map((star) => (
-                  <PressableScale key={star} onPress={() => handleStarSelect(item.id, star)} scaleTo={0.85} accessibilityLabel={`${star} yıldız`}>
-                    <Ionicons name={star <= state.rating ? 'star' : 'star-outline'} size={28} color={star <= state.rating ? Colors.primary : Colors.gray} />
-                  </PressableScale>
-                ))}
-              </View>
-              <Field placeholder="Kısa bir not, isteğe bağlı" value={state.note} onChangeText={(t) => handleNoteChange(item.id, t)} multiline maxLength={150} />
-              <Button title="Puanı gönder" size="sm" loading={state.submitting} onPress={() => handleRateTeammate(item.id)} style={{ alignSelf: 'flex-start' }} />
-            </View>
-          )}
-        </Animated.View>
-      );
-    })
-  );
-
-  const main = (
-    <View style={{ gap: 12, flex: 1, minWidth: 0 }}>
-      <Segmented
-        options={[
-          { key: 'reviews', label: isPhone ? 'Puanlar' : `Değerlendirmeler ${reviews.length}` },
-          { key: 'posts', label: isPhone ? 'Konular' : `Konular ${userPosts.length}` },
-          { key: 'comments', label: isPhone ? 'Yorumlar' : `Yorumlar ${userComments.length}` },
-          { key: 'matches', label: 'Maçlar' },
-        ]}
-        value={tab}
-        onChange={setTab}
-      />
-      <Animated.View key={tab} entering={Motion.fade} style={{ gap: 10 }}>
-        {tabBody}
-      </Animated.View>
-    </View>
-  );
+  const rankColor = getRankColor(userData.rank);
 
   return (
-    <View style={styles.root}>
-      {!isOwnProfile && <StackHeader title="Profil" onBack={goBack} />}
-      <Screen>
-        {hero}
-        {isDesktop ? (
-          <View style={styles.columns}>
-            <View style={{ width: 320 }}>{side}</View>
-            {main}
+    <SafeAreaView 
+      style={[
+        styles.safeArea,
+        Platform.OS === 'web' && {
+          backgroundImage: 'linear-gradient(rgba(255,255,255,0.015) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.015) 1px, transparent 1px)',
+          backgroundSize: '30px 30px',
+        } as any
+      ]} 
+      edges={['left', 'right']}
+    >
+      
+      {!isOwnProfile && (
+        <View style={styles.topHeader}>
+          <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
+            <Ionicons name="arrow-back" size={24} color={Colors.text} />
+            <Text style={styles.backText}>Geri Dön</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
+      <ScrollView 
+        style={styles.container} 
+        contentContainerStyle={[styles.contentPadding, isWeb && styles.webContentPadding]}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Profile Header Card */}
+        <View style={styles.profileHeaderCard}>
+          <View style={[styles.headerTopRow, !isWeb && { flexDirection: 'column', alignItems: 'center' }]}>
+            
+            {/* Avatar container */}
+            <View style={styles.avatarWrapperContainer}>
+              <View style={[styles.avatarLarge, { borderColor: rankColor, shadowColor: rankColor }]}>
+                {userData.profilePicBase64 ? (
+                  <Image 
+                    source={{ uri: `data:image/jpeg;base64,${userData.profilePicBase64}` }} 
+                    style={styles.avatarImage} 
+                  />
+                ) : (
+                  <Ionicons name="person" size={44} color={Colors.gray} />
+                )}
+              </View>
+              {/* Online/Active indicator dot */}
+              <View style={[styles.onlineDot, { backgroundColor: '#00FF87' }]} />
+            </View>
+
+            {/* Info Container */}
+            <View style={[styles.profileInfoRight, !isWeb && { alignItems: 'center', marginTop: 16 }]}>
+              <Text style={[styles.riotId, !isWeb && { textAlign: 'center' }]}>
+                {userData.riotId || userData.username}
+              </Text>
+              
+              <Text style={[styles.bioTextHeader, !isWeb && { textAlign: 'center' }]} numberOfLines={3}>
+                {userData.bio || 'Henüz bir biyografi eklenmemiş.'}
+              </Text>
+
+              <View style={styles.badgeRow}>
+                {/* Star Rating Badge */}
+                <View style={styles.ratingBadge}>
+                  <Ionicons name="star" size={14} color="#FFD700" style={{ marginRight: 2 }} />
+                  <Text style={styles.ratingBadgeText}>
+                    {calculatedAverage !== null ? `${calculatedAverage} (${reviews.length})` : `${userData.rating || '0.0'}`}
+                  </Text>
+                </View>
+
+                {/* Verified Rank Badge */}
+                {userData.verificationStatus === 'verified' && (
+                  <View style={styles.verifiedBadge}>
+                    <Ionicons name="shield-checkmark" size={14} color="#00FF87" style={{ marginRight: 2 }} />
+                    <Text style={styles.verifiedBadgeText}>Doğrulandı</Text>
+                  </View>
+                )}
+              </View>
+            </View>
           </View>
-        ) : (
-          <View style={{ gap: 16, marginTop: 16 }}>
-            {side}
-            {main}
+
+          <View style={styles.headerDivider} />
+
+          {/* Tab Navigation inside the main Header Card */}
+          <View style={styles.headerTabsContainer}>
+            <ScrollView 
+              horizontal 
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.headerTabsScroll}
+            >
+              <TouchableOpacity 
+                style={[styles.headerTabButton, profileTab === 'genel' && styles.headerTabButtonActive]}
+                onPress={() => setProfileTab('genel')}
+              >
+                <Text style={[styles.headerTabButtonText, profileTab === 'genel' && styles.headerTabButtonTextActive]}>
+                  Genel
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity 
+                style={[styles.headerTabButton, profileTab === 'matches' && styles.headerTabButtonActive]}
+                onPress={() => setProfileTab('matches')}
+              >
+                <Text style={[styles.headerTabButtonText, profileTab === 'matches' && styles.headerTabButtonTextActive]}>
+                  Geçmiş Karşılaşmalar
+                </Text>
+              </TouchableOpacity>
+
+              {isOwnProfile && (
+                <TouchableOpacity 
+                  style={styles.headerTabButton}
+                  onPress={() => setIsEditModalVisible(true)}
+                >
+                  <Text style={styles.headerTabButtonText}>
+                    Profili Düzenle
+                  </Text>
+                </TouchableOpacity>
+              )}
+
+              {isOwnProfile && userData.role === 'admin' && (
+                <TouchableOpacity 
+                  style={styles.headerTabButton}
+                  onPress={() => router.push('/admin')}
+                >
+                  <Text style={styles.headerTabButtonText}>
+                    Yönetim Paneli
+                  </Text>
+                </TouchableOpacity>
+              )}
+
+              {isOwnProfile && (
+                <TouchableOpacity 
+                  style={styles.headerTabButton}
+                  onPress={handleLogout}
+                >
+                  <Text style={[styles.headerTabButtonText, { color: Colors.danger }]}>
+                    Çıkış Yap
+                  </Text>
+                </TouchableOpacity>
+              )}
+            </ScrollView>
+          </View>
+        </View>
+
+        {/* TAB CONTENT: GENEL */}
+        {profileTab === 'genel' && (
+          <>
+            {/* Modular Cards Row */}
+            <View style={[styles.modularCardsRow, isWeb && styles.webModularCardsRow]}>
+              
+              {/* Card A: Stats Card */}
+              <View style={[styles.modularCard, isWeb && styles.webModularCard]}>
+                <Text style={styles.cardTitle}>Karşılaşma İstatistikleri</Text>
+                <View style={styles.statsRow}>
+                  <View style={styles.statDataBox}>
+                    <Text style={styles.statDataNumber}>{userData.lobbiesCreated || 0}</Text>
+                    <Text style={styles.statDataLabel}>Açılan Lobi</Text>
+                  </View>
+                  <View style={styles.statDataBox}>
+                    <Text style={styles.statDataNumber}>{userData.lobbiesJoined || 0}</Text>
+                    <Text style={styles.statDataLabel}>Katılınan Lobi</Text>
+                  </View>
+                </View>
+              </View>
+
+              {/* Card B: Rank & Roles Card */}
+              <View style={[styles.modularCard, isWeb && styles.webModularCard]}>
+                <Text style={styles.cardTitle}>Rütbe ve Roller</Text>
+                <View style={styles.rankRoleRow}>
+                  
+                  {userData.rank && VALORANT_RANKS[userData.rank as keyof typeof VALORANT_RANKS] ? (
+                    <View style={styles.rankContainerInfo}>
+                      <Image 
+                        source={VALORANT_RANKS[userData.rank as keyof typeof VALORANT_RANKS].icon} 
+                        style={styles.rankIconDetail} 
+                      />
+                      <Text style={styles.rankNameDetail}>
+                        {VALORANT_RANKS[userData.rank as keyof typeof VALORANT_RANKS].name}
+                      </Text>
+                    </View>
+                  ) : (
+                    <View style={styles.rankContainerInfo}>
+                      <Ionicons name="trophy-outline" size={32} color={Colors.gray} />
+                      <Text style={styles.rankNameDetail}>Derecesiz</Text>
+                    </View>
+                  )}
+
+                  <View style={styles.rolesDivider} />
+
+                  <View style={styles.rolesList}>
+                    {userData.mainAgents && userData.mainAgents.length > 0 ? (
+                      userData.mainAgents.map((agent: string) => (
+                        <View key={agent} style={styles.agentBadgeDetail}>
+                          <Text style={styles.agentBadgeTextDetail}>{agent}</Text>
+                        </View>
+                      ))
+                    ) : (
+                      <Text style={{ color: Colors.gray, fontSize: 12 }}>Ajan seçilmedi</Text>
+                    )}
+                  </View>
+                </View>
+
+                {/* Rank Verification Status Row inside modular card */}
+                {isOwnProfile && userData?.verificationStatus && (
+                  <View style={styles.verificationContainer}>
+                    {userData.verificationStatus === 'pending' ? (
+                      <View style={styles.pendingBadge}>
+                        <Ionicons name="time" size={14} color="#FFB300" style={{ marginRight: 4 }} />
+                        <Text style={styles.pendingText}>Rütbe onayınız beklemede...</Text>
+                      </View>
+                    ) : userData.verificationStatus === 'verified' ? (
+                      <View style={styles.verifiedBadgeDetail}>
+                        <Ionicons name="checkmark-circle" size={14} color="#00FF87" style={{ marginRight: 4 }} />
+                        <Text style={styles.verifiedText}>Rütbeniz Doğrulandı</Text>
+                      </View>
+                    ) : userData.verificationStatus === 'rejected' ? (
+                      <View style={[styles.pendingBadge, { backgroundColor: 'rgba(255, 70, 85, 0.1)', borderColor: 'rgba(255, 70, 85, 0.2)' }]}>
+                        <Ionicons name="close-circle" size={14} color={Colors.danger} style={{ marginRight: 4 }} />
+                        <Text style={[styles.pendingText, { color: Colors.danger }]}>Rütbe onayınız reddedildi.</Text>
+                      </View>
+                    ) : null}
+                  </View>
+                )}
+              </View>
+            </View>
+
+            {/* Sub-tab view (Değerlendirmeler, Konular, Yanıtlar) */}
+            <View style={styles.tabsContainer}>
+              <AnimatedTouchable 
+                style={[styles.tabButton, activeTab === 'reviews' && styles.tabButtonActive]}
+                onPress={() => setActiveTab('reviews')}
+              >
+                <Text style={[styles.tabButtonText, activeTab === 'reviews' && styles.tabButtonTextActive]}>
+                  Değerlendirmeler ({reviews.length})
+                </Text>
+              </AnimatedTouchable>
+
+              <AnimatedTouchable 
+                style={[styles.tabButton, activeTab === 'posts' && styles.tabButtonActive]}
+                onPress={() => setActiveTab('posts')}
+              >
+                <Text style={[styles.tabButtonText, activeTab === 'posts' && styles.tabButtonTextActive]}>
+                  Konular ({userPosts.length})
+                </Text>
+              </AnimatedTouchable>
+
+              <AnimatedTouchable 
+                style={[styles.tabButton, activeTab === 'comments' && styles.tabButtonActive]}
+                onPress={() => setActiveTab('comments')}
+              >
+                <Text style={[styles.tabButtonText, activeTab === 'comments' && styles.tabButtonTextActive]}>
+                  Yanıtlar ({userComments.length})
+                </Text>
+              </AnimatedTouchable>
+            </View>
+
+            {activeTab === 'reviews' && (
+              <View style={styles.reviewsSection}>
+                <Text style={styles.reviewsTitle}>Oyuncu Yorumları ({reviews.length})</Text>
+
+                {loadingReviews ? (
+                  <ActivityIndicator size="small" color={Colors.primary} style={{ marginTop: 20 }} />
+                ) : reviews.length === 0 ? (
+                  <View style={styles.emptyReviews}>
+                    <Ionicons name="chatbox-ellipses-outline" size={32} color={Colors.gray} />
+                    <Text style={styles.emptyReviewsText}>Bu oyuncu hakkında henüz yazılı bir yorum yapılmamış.</Text>
+                  </View>
+                ) : (
+                  reviews.map((item, index) => {
+                    const dateStr = item.timestamp?.toDate()
+                      ? item.timestamp.toDate().toLocaleDateString('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric' })
+                      : 'Bilinmiyor';
+
+                    return (
+                      <Animated.View
+                        key={item.id}
+                        entering={FadeInDown.duration(400).delay(Math.min(index * 80, 600))}
+                      >
+                        <View style={styles.reviewCard}>
+                          <View style={styles.reviewHeader}>
+                            <View style={styles.reviewerInfo}>
+                              <View style={styles.reviewerAvatarWrapper}>
+                                {item.reviewerPhoto ? (
+                                  <Image 
+                                    source={{ uri: `data:image/jpeg;base64,${item.reviewerPhoto}` }} 
+                                    style={styles.reviewerAvatar} 
+                                  />
+                                ) : (
+                                  <Ionicons name="person" size={12} color={Colors.gray} />
+                                )}
+                              </View>
+                              <Text style={styles.reviewerName}>{item.reviewerName}</Text>
+                            </View>
+                            <Text style={styles.reviewDate}>{dateStr}</Text>
+                          </View>
+
+                          <View style={styles.reviewRatingRow}>
+                            {renderStarIcons(item.rating)}
+                          </View>
+
+                          <Text style={styles.reviewNote}>
+                            {item.note.trim() || `${item.rating} Yıldızlı Değerlendirme`}
+                          </Text>
+                        </View>
+                      </Animated.View>
+                    );
+                  })
+                )}
+              </View>
+            )}
+
+            {activeTab === 'posts' && (
+              <View style={styles.reviewsSection}>
+                <Text style={styles.reviewsTitle}>Açtığı Konular ({userPosts.length})</Text>
+
+                {loadingPosts ? (
+                  <ActivityIndicator size="small" color={Colors.primary} style={{ marginTop: 20 }} />
+                ) : userPosts.length === 0 ? (
+                  <View style={styles.emptyReviews}>
+                    <Ionicons name="chatbox-outline" size={32} color={Colors.gray} />
+                    <Text style={styles.emptyReviewsText}>Bu oyuncu henüz forum konusu açmamış.</Text>
+                  </View>
+                ) : (
+                  userPosts.map((post, index) => {
+                    const postDateStr = post.createdAt?.toDate()
+                      ? post.createdAt.toDate().toLocaleDateString('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric' })
+                      : 'Bilinmiyor';
+
+                    return (
+                      <Animated.View
+                        key={post.id}
+                        entering={FadeInDown.duration(400).delay(Math.min(index * 80, 600))}
+                      >
+                        <AnimatedTouchable 
+                          style={styles.postCardSmall}
+                          onPress={() => router.push({
+                            pathname: '/forum-detail',
+                            params: { postId: post.id }
+                          })}
+                        >
+                          <View style={styles.postCardHeaderSmall}>
+                            <View style={styles.categoryLabel}>
+                              <Text style={styles.categoryLabelText}>{post.category}</Text>
+                            </View>
+                            <Text style={styles.postTimeSmall}>{postDateStr}</Text>
+                          </View>
+                          <Text style={styles.postTitleSmall} numberOfLines={2}>{post.title}</Text>
+                          <Text style={styles.postContentSmall} numberOfLines={3}>{post.content}</Text>
+                          
+                          <View style={styles.postCardFooterSmall}>
+                            <View style={{ flexDirection: 'row', gap: 12 }}>
+                              <View style={styles.interactionBtnSmall}>
+                                <Ionicons name="heart-outline" size={14} color={Colors.gray} />
+                                <Text style={styles.interactionTextSmall}>{post.likesCount || 0} Beğeni</Text>
+                              </View>
+                              <View style={styles.interactionBtnSmall}>
+                                <Ionicons name="chatbubble-outline" size={14} color={Colors.gray} />
+                                <Text style={styles.interactionTextSmall}>{post.commentsCount || 0} Yorum</Text>
+                              </View>
+                            </View>
+                          </View>
+                        </AnimatedTouchable>
+                      </Animated.View>
+                    );
+                  })
+                )}
+              </View>
+            )}
+
+            {activeTab === 'comments' && (
+              <View style={styles.reviewsSection}>
+                <Text style={styles.reviewsTitle}>Yazdığı Yanıtlar ({userComments.length})</Text>
+
+                {loadingComments ? (
+                  <ActivityIndicator size="small" color={Colors.primary} style={{ marginTop: 20 }} />
+                ) : userComments.length === 0 ? (
+                  <View style={styles.emptyReviews}>
+                    <Ionicons name="chatbubbles-outline" size={32} color={Colors.gray} />
+                    <Text style={styles.emptyReviewsText}>Bu oyuncu henüz bir konuya yanıt yazmamış.</Text>
+                  </View>
+                ) : (
+                  userComments.map((comment, index) => {
+                    const commentDateStr = comment.createdAt?.toDate()
+                      ? comment.createdAt.toDate().toLocaleDateString('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric' })
+                      : 'Bilinmiyor';
+
+                    return (
+                      <Animated.View
+                        key={comment.id}
+                        entering={FadeInDown.duration(400).delay(Math.min(index * 80, 600))}
+                      >
+                        <AnimatedTouchable 
+                          style={styles.commentCardSmall}
+                          onPress={() => router.push({
+                            pathname: '/forum-detail',
+                            params: { postId: comment.postId }
+                          })}
+                        >
+                          <View style={styles.commentCardHeaderSmall}>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, flex: 1 }}>
+                              <Ionicons name="arrow-undo-outline" size={14} color={Colors.primary} />
+                              <Text style={styles.commentParentTitleSmall} numberOfLines={1}>
+                                Konu: {comment.postTitle}
+                              </Text>
+                            </View>
+                            <Text style={styles.commentTimeSmall}>{commentDateStr}</Text>
+                          </View>
+                          <Text style={styles.commentContentSmall}>{comment.content}</Text>
+                          <Text style={styles.viewThreadText}>Konuyu Görüntüle →</Text>
+                        </AnimatedTouchable>
+                      </Animated.View>
+                    );
+                  })
+                )}
+              </View>
+            )}
+          </>
+        )}
+
+        {/* TAB CONTENT: GEÇMİŞ KARŞILAŞMALAR */}
+        {profileTab === 'matches' && (
+          <View style={styles.reviewsSection}>
+            <Text style={styles.reviewsTitle}>Karşılaşma Geçmişi</Text>
+
+            {loadingMatches ? (
+              <ActivityIndicator size="small" color={Colors.primary} style={{ marginTop: 20 }} />
+            ) : matches.length === 0 ? (
+              <View style={styles.emptyReviews}>
+                <Ionicons name="people-outline" size={36} color={Colors.gray} />
+                <Text style={styles.emptyReviewsText}>Doğrulanmış bir karşılaşma geçmişiniz bulunamadı.</Text>
+              </View>
+            ) : (
+              matches.map((item, index) => {
+                const state = ratingStates[item.id] || { rating: 5, note: '', submitting: false };
+                const matchDate = item.timestamp?.toDate() 
+                  ? item.timestamp.toDate().toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) 
+                  : 'Bilinmiyor';
+
+                return (
+                  <Animated.View
+                    key={item.id}
+                    entering={FadeInDown.duration(400).delay(Math.min(index * 80, 600))}
+                  >
+                    <View style={styles.matchCard}>
+                      <View style={styles.matchCardHeader}>
+                        <View style={styles.teammateInfo}>
+                          <View style={styles.teammateAvatarWrapper}>
+                            {item.teammatePhoto ? (
+                              <Image 
+                                source={{ uri: `data:image/jpeg;base64,${item.teammatePhoto}` }} 
+                                style={styles.teammateAvatar} 
+                              />
+                            ) : (
+                              <Ionicons name="person" size={20} color={Colors.gray} />
+                            )}
+                          </View>
+                          <View>
+                            <Text style={styles.teammateName}>{item.teammateRiotId || item.teammateName}</Text>
+                            <Text style={styles.matchDateText}>{matchDate}</Text>
+                          </View>
+                        </View>
+                      </View>
+
+                      {item.alreadyRated ? (
+                        <View style={styles.feedbackBadgeContainer}>
+                          <Ionicons name="checkmark-circle-outline" size={16} color={Colors.primary} />
+                          <Text style={styles.feedbackBadgeText}>Karşılaşma değerlendirildi.</Text>
+                        </View>
+                      ) : item.isExpired ? (
+                        <View style={styles.feedbackBadgeContainer}>
+                          <Ionicons name="time-outline" size={16} color={Colors.gray} />
+                          <Text style={styles.feedbackExpiredText}>Değerlendirme süresi doldu.</Text>
+                        </View>
+                      ) : isOwnProfile ? (
+                        <View style={styles.ratingFormContainer}>
+                          <Text style={styles.ratingFormLabel}>Oyuncuyu Değerlendirin:</Text>
+                          
+                          <View style={styles.starRatingRow}>
+                            {[1, 2, 3, 4, 5].map((star) => (
+                              <TouchableOpacity 
+                                key={star} 
+                                onPress={() => handleStarSelect(item.id, star)}
+                                style={styles.starRatingIcon}
+                              >
+                                <Ionicons 
+                                  name={star <= state.rating ? "star" : "star-outline"} 
+                                  size={24} 
+                                  color={star <= state.rating ? "#FFD700" : Colors.gray} 
+                                />
+                              </TouchableOpacity>
+                            ))}
+                          </View>
+
+                          <TextInput
+                            style={styles.ratingTextInput}
+                            placeholder="Değerlendirme notu (Toksik davrandı, iyi oynadı vb.)..."
+                            placeholderTextColor={Colors.gray}
+                            value={state.note}
+                            onChangeText={(text) => handleNoteChange(item.id, text)}
+                            multiline
+                            maxLength={150}
+                          />
+
+                          <TouchableOpacity 
+                            style={[styles.ratingSubmitBtn, state.rating <= 2 && styles.ratingNegativeSubmitBtn]}
+                            onPress={() => handleRateTeammate(item.id)}
+                            disabled={state.submitting}
+                          >
+                            {state.submitting ? (
+                              <ActivityIndicator size="small" color="#0F1923" />
+                            ) : (
+                              <>
+                                <Ionicons name="shield-checkmark" size={14} color="#0F1923" />
+                                <Text style={styles.ratingSubmitBtnText}>Değerlendir ve Gönder</Text>
+                              </>
+                            )}
+                          </TouchableOpacity>
+                        </View>
+                      ) : (
+                        <View style={styles.feedbackBadgeContainer}>
+                          <Ionicons name="information-circle-outline" size={16} color={Colors.gray} />
+                          <Text style={styles.feedbackExpiredText}>Değerlendirme yetkiniz bulunmamaktadır.</Text>
+                        </View>
+                      )}
+                    </View>
+                  </Animated.View>
+                );
+              })
+            )}
           </View>
         )}
-      </Screen>
-      <EditProfileModal isVisible={isEditModalVisible} onClose={() => setIsEditModalVisible(false)} userData={userData} />
-    </View>
+
+        <EditProfileModal 
+          isVisible={isEditModalVisible} 
+          onClose={() => setIsEditModalVisible(false)} 
+          userData={userData}
+        />
+
+        <View style={{ height: 20 }} />
+      </ScrollView>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: Colors.background },
-  hero: { padding: 24, gap: 18 },
-  heroRow: { flexDirection: 'row', alignItems: 'center', gap: 20 },
-  heroRowPhone: { flexDirection: 'column', gap: 14 },
-  heroInfo: { flex: 1, minWidth: 0, gap: 6 },
-  heroName: { color: Colors.text, fontSize: 30, fontWeight: '700' },
-  heroBio: { color: Colors.gray, fontSize: 15, lineHeight: 22 },
-  badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },
-  heroActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingTop: 16, borderTopWidth: 1, borderTopColor: Colors.border },
-  columns: { flexDirection: 'row', alignItems: 'flex-start', gap: 20, marginTop: 20 },
-  cardTitle: { color: Colors.gray, fontSize: 13, fontWeight: '600', marginBottom: 10 },
-  rankRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  rankIcon: { width: 44, height: 44, resizeMode: 'contain' },
-  rankName: { color: Colors.text, fontSize: 20, fontWeight: '700' },
-  muted: { color: Colors.gray, fontSize: 13 },
-  wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  statsRow: { flexDirection: 'row', alignItems: 'center' },
-  stat: { flex: 1, alignItems: 'center', gap: 2 },
-  statNum: { color: Colors.text, fontSize: 28, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  statDivider: { width: 1, height: 36, backgroundColor: Colors.border },
-  listItem: { backgroundColor: Colors.surface, borderRadius: Radius.lg, borderWidth: 1, borderColor: Colors.border, padding: 16, gap: 10 },
-  itemHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  itemName: { color: Colors.text, fontSize: 15, fontWeight: '600', flexShrink: 1 },
-  itemTitle: { color: Colors.text, fontSize: 17, fontWeight: '700' },
-  itemBody: { color: Colors.text, fontSize: 15, lineHeight: 22 },
-  itemBodyMuted: { color: Colors.gray, fontSize: 14, lineHeight: 20 },
-  rateBox: { gap: 10, paddingTop: 12, borderTopWidth: 1, borderTopColor: Colors.border },
-  starRow: { flexDirection: 'row', gap: 6 },
+  safeArea: {
+    flex: 1,
+    backgroundColor: Colors.background,
+  },
+  topHeader: {
+    height: 50,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(255,255,255,0.05)',
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+  },
+  backButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  backText: {
+    color: Colors.text,
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  container: {
+    flex: 1,
+  },
+  contentPadding: {
+    padding: 16,
+  },
+  webContentPadding: {
+    paddingHorizontal: '15%',
+    paddingTop: 32,
+  },
+  profileHeaderCard: {
+    backgroundColor: '#161e2b',
+    borderRadius: 16,
+    padding: 24,
+    marginBottom: 24,
+    borderWidth: 1,
+    borderColor: 'rgba(0, 255, 135, 0.12)',
+    shadowColor: '#00FF87',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 16,
+    elevation: 8,
+  },
+  avatarWrapperContainer: {
+    position: 'relative',
+    alignSelf: 'center',
+  },
+  avatarLarge: {
+    width: 88,
+    height: 88,
+    borderRadius: 44,
+    backgroundColor: '#0F1923',
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 2,
+    overflow: 'hidden',
+    shadowOffset: { width: 0, height: 0 },
+    shadowRadius: 8,
+    shadowOpacity: 0.4,
+    elevation: 6,
+  },
+  avatarImage: {
+    width: '100%',
+    height: '100%',
+    resizeMode: 'cover',
+  },
+  onlineDot: {
+    position: 'absolute',
+    bottom: 2,
+    right: 2,
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    borderWidth: 2,
+    borderColor: '#161e2b',
+  },
+  headerTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    width: '100%',
+  },
+  profileInfoRight: {
+    flex: 1,
+    marginLeft: 20,
+  },
+  riotId: {
+    color: Colors.text,
+    fontSize: 24,
+    fontWeight: '900',
+    fontStyle: 'italic',
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  bioTextHeader: {
+    color: 'rgba(255,255,255,0.6)',
+    fontSize: 14,
+    marginTop: 4,
+    marginBottom: 12,
+    lineHeight: 18,
+  },
+  badgeRow: {
+    flexDirection: 'row',
+    gap: 10,
+    alignItems: 'center',
+  },
+  ratingBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(255,215,0,0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,215,0,0.2)',
+    borderRadius: 6,
+    paddingVertical: 4,
+    paddingHorizontal: 8,
+  },
+  ratingBadgeText: {
+    color: '#FFD700',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  verifiedBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(0, 255, 135, 0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(0, 255, 135, 0.2)',
+    borderRadius: 6,
+    paddingVertical: 4,
+    paddingHorizontal: 8,
+  },
+  verifiedBadgeText: {
+    color: '#00FF87',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  headerDivider: {
+    height: 1,
+    backgroundColor: 'rgba(255,255,255,0.06)',
+    marginVertical: 18,
+    width: '100%',
+  },
+  headerTabsContainer: {
+    width: '100%',
+  },
+  headerTabsScroll: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  headerTabButton: {
+    backgroundColor: 'transparent',
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    borderRadius: 20,
+  },
+  headerTabButtonActive: {
+    backgroundColor: '#00FF87',
+  },
+  headerTabButtonText: {
+    color: 'rgba(255,255,255,0.6)',
+    fontWeight: '700',
+    fontSize: 13,
+  },
+  headerTabButtonTextActive: {
+    color: '#0F1923',
+    fontWeight: '800',
+  },
+  modularCardsRow: {
+    flexDirection: 'column',
+    gap: 16,
+    marginBottom: 24,
+    width: '100%',
+  },
+  webModularCardsRow: {
+    flexDirection: 'row',
+  },
+  modularCard: {
+    flex: 1,
+    backgroundColor: Colors.surface,
+    borderRadius: 12,
+    padding: 20,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.02)',
+  },
+  webModularCard: {
+    flex: 1,
+  },
+  cardTitle: {
+    color: Colors.text,
+    fontSize: 14,
+    fontWeight: '900',
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+    marginBottom: 16,
+    opacity: 0.8,
+  },
+  statsRow: {
+    flexDirection: 'row',
+    gap: 12,
+    width: '100%',
+  },
+  statDataBox: {
+    flex: 1,
+    alignItems: 'center',
+    backgroundColor: 'rgba(255,255,255,0.02)',
+    borderRadius: 8,
+    paddingVertical: 14,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.04)',
+  },
+  statDataNumber: {
+    color: '#00FF87',
+    fontSize: 24,
+    fontWeight: '900',
+  },
+  statDataLabel: {
+    color: Colors.gray,
+    fontSize: 11,
+    fontWeight: '700',
+    marginTop: 4,
+  },
+  rankRoleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    width: '100%',
+    gap: 16,
+  },
+  rankContainerInfo: {
+    alignItems: 'center',
+    gap: 4,
+    minWidth: 80,
+  },
+  rankIconDetail: {
+    width: 44,
+    height: 44,
+    resizeMode: 'contain',
+  },
+  rankNameDetail: {
+    color: Colors.text,
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  rolesDivider: {
+    width: 1,
+    height: 40,
+    backgroundColor: 'rgba(255,255,255,0.08)',
+  },
+  rolesList: {
+    flex: 1,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  agentBadgeDetail: {
+    backgroundColor: 'rgba(0, 255, 135, 0.08)',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: 'rgba(0, 255, 135, 0.15)',
+  },
+  agentBadgeTextDetail: {
+    color: Colors.primary,
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  verificationContainer: {
+    marginTop: 14,
+    width: '100%',
+  },
+  pendingBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(255, 179, 0, 0.08)',
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 179, 0, 0.15)',
+  },
+  pendingText: {
+    color: '#FFB300',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  verifiedBadgeDetail: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(0, 255, 135, 0.08)',
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: 'rgba(0, 255, 135, 0.15)',
+  },
+  verifiedText: {
+    color: '#00FF87',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  tabsContainer: {
+    flexDirection: 'row',
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(255,255,255,0.05)',
+    marginBottom: 20,
+    width: '100%',
+  },
+  tabButton: {
+    flex: 1,
+    paddingVertical: 12,
+    alignItems: 'center',
+    borderBottomWidth: 2,
+    borderBottomColor: 'transparent',
+  },
+  tabButtonActive: {
+    borderBottomColor: Colors.primary,
+  },
+  tabButtonText: {
+    color: Colors.gray,
+    fontSize: 12,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  tabButtonTextActive: {
+    color: Colors.primary,
+  },
+  reviewsSection: {
+    backgroundColor: Colors.surface,
+    borderRadius: 12,
+    padding: 20,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.02)',
+  },
+  reviewsTitle: {
+    color: Colors.text,
+    fontSize: 16,
+    fontWeight: '900',
+    marginBottom: 16,
+    letterSpacing: 0.5,
+  },
+  emptyReviews: {
+    alignItems: 'center',
+    paddingVertical: 32,
+    gap: 8,
+  },
+  emptyReviewsText: {
+    color: Colors.gray,
+    fontSize: 13,
+    textAlign: 'center',
+    lineHeight: 18,
+    paddingHorizontal: 20,
+  },
+  reviewCard: {
+    backgroundColor: Colors.background,
+    borderRadius: 8,
+    padding: 14,
+    marginBottom: 10,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.04)',
+  },
+  reviewHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  reviewerInfo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  reviewerAvatarWrapper: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: 'rgba(255,255,255,0.05)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    overflow: 'hidden',
+  },
+  reviewerAvatar: {
+    width: '100%',
+    height: '100%',
+  },
+  reviewerName: {
+    color: Colors.text,
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  reviewDate: {
+    color: Colors.gray,
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  reviewRatingRow: {
+    flexDirection: 'row',
+    gap: 3,
+    marginBottom: 8,
+  },
+  reviewNote: {
+    color: Colors.gray,
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  postCardSmall: {
+    backgroundColor: Colors.surface,
+    borderRadius: 8,
+    padding: 16,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.04)',
+  },
+  postCardHeaderSmall: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  postTimeSmall: {
+    color: Colors.gray,
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  postTitleSmall: {
+    color: Colors.text,
+    fontSize: 15,
+    fontWeight: '800',
+    marginBottom: 6,
+  },
+  postContentSmall: {
+    color: Colors.gray,
+    fontSize: 13,
+    lineHeight: 18,
+    marginBottom: 10,
+  },
+  postCardFooterSmall: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(255,255,255,0.02)',
+    paddingTop: 8,
+  },
+  interactionBtnSmall: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  interactionTextSmall: {
+    color: Colors.gray,
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  categoryLabel: {
+    backgroundColor: 'rgba(0, 255, 135, 0.08)',
+    paddingVertical: 3,
+    paddingHorizontal: 8,
+    borderRadius: 4,
+    borderWidth: 1,
+    borderColor: 'rgba(0, 255, 135, 0.15)',
+  },
+  categoryLabelText: {
+    color: Colors.primary,
+    fontSize: 10,
+    fontWeight: '900',
+    textTransform: 'uppercase',
+  },
+  commentCardSmall: {
+    backgroundColor: Colors.surface,
+    borderRadius: 8,
+    padding: 16,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.04)',
+  },
+  commentCardHeaderSmall: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  commentParentTitleSmall: {
+    color: Colors.text,
+    fontSize: 12,
+    fontWeight: '700',
+    flex: 1,
+  },
+  commentTimeSmall: {
+    color: Colors.gray,
+    fontSize: 11,
+    fontWeight: '600',
+    marginLeft: 8,
+  },
+  commentContentSmall: {
+    color: Colors.text,
+    fontSize: 13,
+    lineHeight: 18,
+    marginBottom: 8,
+  },
+  viewThreadText: {
+    color: Colors.primary,
+    fontSize: 12,
+    fontWeight: '700',
+    alignSelf: 'flex-end',
+  },
+  matchCard: {
+    backgroundColor: Colors.background,
+    borderRadius: 8,
+    padding: 16,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.04)',
+  },
+  matchCardHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  teammateInfo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  teammateAvatarWrapper: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#0F1923',
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: Colors.primary,
+    overflow: 'hidden',
+  },
+  teammateAvatar: {
+    width: '100%',
+    height: '100%',
+  },
+  teammateName: {
+    color: Colors.text,
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  matchDateText: {
+    color: Colors.gray,
+    fontSize: 11,
+    marginTop: 2,
+  },
+  feedbackBadgeContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: 'rgba(255,255,255,0.01)',
+    borderRadius: 6,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.03)',
+  },
+  feedbackBadgeText: {
+    color: Colors.primary,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  feedbackExpiredText: {
+    color: Colors.gray,
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  ratingFormContainer: {
+    backgroundColor: 'rgba(15, 25, 35, 0.4)',
+    borderRadius: 6,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.02)',
+  },
+  ratingFormLabel: {
+    color: Colors.text,
+    fontSize: 12,
+    fontWeight: '700',
+    marginBottom: 8,
+  },
+  starRatingRow: {
+    flexDirection: 'row',
+    gap: 10,
+    justifyContent: 'center',
+    marginBottom: 10,
+  },
+  starRatingIcon: {
+    padding: 2,
+  },
+  ratingTextInput: {
+    backgroundColor: '#0F1923',
+    color: Colors.text,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 6,
+    fontSize: 12,
+    height: 48,
+    textAlignVertical: 'top',
+    marginBottom: 10,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.04)',
+  },
+  ratingSubmitBtn: {
+    backgroundColor: Colors.primary,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 10,
+    borderRadius: 6,
+  },
+  ratingNegativeSubmitBtn: {
+    backgroundColor: Colors.danger,
+  },
+  ratingSubmitBtnText: {
+    color: '#0F1923',
+    fontSize: 12,
+    fontWeight: '900',
+  },
 });

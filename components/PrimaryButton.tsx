@@ -1,27 +1,43 @@
 import React from 'react';
-import { type StyleProp, type ViewStyle } from 'react-native';
-import { Button } from '@/components/ui/kit';
+import { Text, StyleSheet, ActivityIndicator } from 'react-native';
+import { Colors } from '@/constants/theme';
+import { AnimatedTouchable } from './AnimatedTouchable';
 
 interface PrimaryButtonProps {
   title: string;
   onPress: () => void;
   loading?: boolean;
-  disabled?: boolean;
-  /** 'solid' for the main action, 'outline' for a quieter one. */
-  variant?: 'solid' | 'outline';
-  style?: StyleProp<ViewStyle>;
 }
 
-/** Full-width form button, kept for the auth and profile forms. */
-export const PrimaryButton = ({ title, onPress, loading, disabled, variant = 'solid', style }: PrimaryButtonProps) => (
-  <Button
-    title={title}
-    onPress={onPress}
-    loading={loading}
-    disabled={disabled}
-    variant={variant === 'solid' ? 'primary' : 'secondary'}
-    size="lg"
-    full
-    style={[{ marginTop: 20 }, style]}
-  />
-);
+export const PrimaryButton = ({ title, onPress, loading }: PrimaryButtonProps) => {
+  return (
+    <AnimatedTouchable 
+      style={styles.button} 
+      onPress={onPress} 
+      disabled={loading}
+    >
+      {loading ? (
+        <ActivityIndicator color={Colors.background} />
+      ) : (
+        <Text style={styles.text}>{title}</Text>
+      )}
+    </AnimatedTouchable>
+  );
+};
+
+const styles = StyleSheet.create({
+  button: {
+    backgroundColor: Colors.primary,
+    paddingVertical: 16,
+    borderRadius: 8,
+    width: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 20,
+  },
+  text: {
+    color: Colors.background,
+    fontSize: 16,
+    fontWeight: '700',
+  },
+});

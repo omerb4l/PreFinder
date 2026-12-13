@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
-import { View, StyleSheet, TouchableOpacity, ScrollView, KeyboardAvoidingView, Platform } from 'react-native';
-import { Text } from '@/components/ui/AppText';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, KeyboardAvoidingView, Platform } from 'react-native';
 import { Colors } from '@/constants/theme';
 import { AuthCard } from '@/components/AuthCard';
 import { CustomTextInput } from '@/components/CustomTextInput';
@@ -9,6 +8,7 @@ import { Link, router } from 'expo-router';
 import { auth, db } from '@/firebaseConfig';
 import { signInWithEmailAndPassword, signOut } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
+import SplitText from '@/components/SplitText';
 import AuthBackground from '@/components/AuthBackground';
 
 export default function LoginScreen() {
@@ -84,9 +84,17 @@ export default function LoginScreen() {
       <ScrollView contentContainerStyle={{ flexGrow: 1 }} bounces={false}>
         <AuthCard>
           <View style={styles.header}>
-            <Text style={styles.wordmark}>PreFinder</Text>
-            <Text style={styles.title}>Giriş yap</Text>
-            <Text style={styles.subtitle}>Lobilere katılmak ve kendi lobini kurmak için hesabına gir.</Text>
+            <SplitText
+              text="PreFinder"
+              className="split-text-title"
+              delay={80}
+              duration={0.8}
+              ease="power3.out"
+              splitType="chars"
+              from={{ opacity: 0, y: 30 }}
+              to={{ opacity: 1, y: 0 }}
+              textAlign="center"
+            />
           </View>
 
           <View style={styles.form}>
@@ -109,7 +117,7 @@ export default function LoginScreen() {
             <View style={styles.forgotPasswordRow}>
               <Link href={"/forgot-password" as any} asChild>
                 <TouchableOpacity>
-                  <Text style={styles.forgotPasswordText}>Şifremi unuttum</Text>
+                  <Text style={styles.forgotPasswordText}>Şifremi Unuttum</Text>
                 </TouchableOpacity>
               </Link>
             </View>
@@ -117,7 +125,7 @@ export default function LoginScreen() {
             {/* Inline error — works on both Web and Mobile */}
             {errorMsg !== '' && (
               <View style={styles.errorBox}>
-                <Text style={styles.errorText}>{errorMsg}</Text>
+                <Text style={styles.errorText}>⚠ {errorMsg}</Text>
               </View>
             )}
 
@@ -131,7 +139,7 @@ export default function LoginScreen() {
               <Text style={styles.footerText}>Hesabın yok mu? </Text>
               <Link href="/register" asChild>
                 <TouchableOpacity>
-                  <Text style={styles.linkText}>Kayıt ol</Text>
+                  <Text style={styles.linkText}>Kayıt Ol</Text>
                 </TouchableOpacity>
               </Link>
             </View>
@@ -145,24 +153,17 @@ export default function LoginScreen() {
 
 const styles = StyleSheet.create({
   header: {
-    marginBottom: 28,
-  },
-  wordmark: {
-    fontSize: 22,
-    fontWeight: '700',
-    color: Colors.primary,
-    marginBottom: 20,
+    alignItems: 'center',
+    marginBottom: 40,
   },
   title: {
-    fontSize: 34,
-    fontWeight: '700',
+    fontSize: 42,
+    fontWeight: '900',
     color: Colors.text,
+    letterSpacing: -1,
   },
-  subtitle: {
-    fontSize: 15,
-    lineHeight: 22,
-    color: Colors.gray,
-    marginTop: 6,
+  accent: {
+    color: Colors.primary,
   },
   form: {
     width: '100%',
@@ -171,7 +172,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255, 70, 85, 0.12)',
     borderWidth: 1,
     borderColor: Colors.danger,
-    borderRadius: 12,
+    borderRadius: 8,
     padding: 12,
     marginBottom: 16,
   },

@@ -1,13 +1,18 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { View, StyleSheet, ScrollView, KeyboardAvoidingView, Platform, ActivityIndicator } from 'react-native';
-import Animated, { ZoomIn, ZoomOut } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Text, TextInput } from '@/components/ui/AppText';
-import { Colors, Radius } from '@/constants/theme';
-import { Avatar, IconButton } from '@/components/ui/kit';
-import { PressableScale } from '@/components/ui/PressableScale';
-import { Motion } from '@/components/ui/motion';
-import { useLayout } from '@/components/ui/useLayout';
+import { 
+  View, 
+  Text, 
+  StyleSheet, 
+  TouchableOpacity, 
+  TextInput, 
+  ScrollView, 
+  KeyboardAvoidingView, 
+  Platform, 
+  useWindowDimensions, 
+  ActivityIndicator, 
+  Image 
+} from 'react-native';
+import { Colors } from '@/constants/theme';
 import { Ionicons } from '@expo/vector-icons';
 import { auth, db } from '@/firebaseConfig';
 import { 
@@ -45,8 +50,8 @@ interface UserProfile {
 }
 
 export const FloatingChat = () => {
-  const { width, height, isPhone } = useLayout();
-  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const isWeb = Platform.OS === 'web' && width >= 768;
 
   const [activeChats, setActiveChats] = useState<ActiveChatItem[]>([]);
   const [profilesCache, setProfilesCache] = useState<{ [uid: string]: UserProfile }>({});
@@ -254,144 +259,443 @@ export const FloatingChat = () => {
   const selectedChat = activeChats.find(c => c.id === selectedChatId);
   const otherParticipant = selectedChat ? getOtherUser(selectedChat) : null;
 
-  const open = () => {
-    setIsOpen(true);
-    setHasNewMessage(false);
-    if (selectedChatId && messages.length > 0) {
-      lastSeenMessageIdRef.current[selectedChatId] = messages[messages.length - 1].id;
-    }
-  };
-
-  const bottomOffset = isPhone ? insets.bottom + 76 : 24;
-  const boxWidth = isPhone ? width - 24 : 380;
-  const boxHeight = Math.min(isPhone ? height * 0.62 : 520, height - bottomOffset - 96);
-
   return (
-    <KeyboardAvoidingView
+    <KeyboardAvoidingView 
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      pointerEvents="box-none"
-      style={[styles.wrapper, { bottom: bottomOffset, right: isPhone ? 12 : 24 }]}
+      style={[
+        styles.wrapper, 
+        isWeb ? styles.webWrapper : styles.mobileWrapper,
+        isOpen && styles.expandedWrapper
+      ]}
     >
-      {!isOpen ? (
-        <Animated.View entering={Motion.enter} exiting={Motion.fadeOut}>
-          <PressableScale style={styles.fab} onPress={open} accessibilityLabel="Lobi sohbetini aç">
-            <Ionicons name="chatbubbles" size={20} color={Colors.background} />
-            <Text style={styles.fabText}>Sohbet</Text>
-            {hasNewMessage && <View style={styles.dot} />}
-          </PressableScale>
-        </Animated.View>
-      ) : (
-        <Animated.View entering={ZoomIn.springify().damping(20).stiffness(240)} exiting={ZoomOut.duration(160)} style={[styles.box, { width: boxWidth, height: boxHeight }]}>
+      {/* COLLAPSED CHAT BUBBLE */}
+      {!isOpen && (
+        <TouchableOpacity 
+          style={styles.chatBubble}
+          onPress={() => {
+            setIsOpen(true);
+            setHasNewMessage(false);
+            if (selectedChatId && messages.length > 0) {
+              lastSeenMessageIdRef.current[selectedChatId] = messages[messages.length - 1].id;
+            }
+          }}
+        >
+          <Ionicons name="chatbubbles" size={24} color={Colors.background} />
+          <Text style={styles.bubbleText}>Lobi DM</Text>
+          {hasNewMessage && <View style={styles.badgeDot} />}
+        </TouchableOpacity>
+      )}
+
+      {/* EXPANDED CHAT BOX */}
+      {isOpen && (
+        <View style={styles.chatBox}>
+          
+          {/* HEADER */}
           <View style={styles.header}>
-            {activeChats.length > 1 && selectedChatId && (
-              <IconButton icon="arrow-back" label="Sohbetlere dön" size={34} onPress={() => setSelectedChatId(null)} />
-            )}
-            {otherParticipant ? (
-              <View style={styles.headerUser}>
-                <Avatar base64={otherParticipant.profile.profilePicBase64} size={30} name={otherParticipant.profile.username} />
-                <Text style={styles.headerName} numberOfLines={1}>{otherParticipant.profile.username}</Text>
-              </View>
-            ) : (
-              <Text style={[styles.headerName, { flex: 1 }]}>Sohbetler</Text>
-            )}
-            <IconButton icon="close" label="Sohbeti kapat" size={34} onPress={() => setIsOpen(false)} />
+            <View style={styles.headerLeft}>
+              {activeChats.length > 1 && selectedChatId && (
+                <TouchableOpacity 
+                  onPress={() => setSelectedChatId(null)}
+                  style={styles.backButton}
+                >
+                  <Ionicons name="arrow-back" size={20} color={Colors.text} />
+                </TouchableOpacity>
+              )}
+              {otherParticipant ? (
+                <View style={styles.userHeader}>
+                  {otherParticipant.profile.profilePicBase64 ? (
+                    <Image 
+                      source={{ uri: `data:image/jpeg;base64,${otherParticipant.profile.profilePicBase64}` }} 
+                      style={styles.headerAvatar} 
+                    />
+                  ) : (
+                    <View style={styles.headerAvatarPlaceholder}>
+                      <Ionicons name="person" size={14} color={Colors.gray} />
+                    </View>
+                  )}
+                  <Text style={styles.headerName} numberOfLines={1}>
+                    {otherParticipant.profile.username}
+                  </Text>
+                </View>
+              ) : (
+                <Text style={styles.headerTitle}>Sohbetler ({activeChats.length})</Text>
+              )}
+            </View>
+            <TouchableOpacity 
+              onPress={() => setIsOpen(false)}
+              style={styles.closeButton}
+            >
+              <Ionicons name="close" size={20} color={Colors.gray} />
+            </TouchableOpacity>
           </View>
 
-          {activeChats.length > 1 && !selectedChatId ? (
-            <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 8 }} showsVerticalScrollIndicator={false}>
-              {activeChats.map((chat) => {
-                const { profile } = getOtherUser(chat);
-                return (
-                  <PressableScale key={chat.id} style={styles.chatRow} scaleTo={0.98} onPress={() => setSelectedChatId(chat.id)}>
-                    <Avatar base64={profile.profilePicBase64} size={40} name={profile.username} />
-                    <Text style={[styles.headerName, { flex: 1 }]} numberOfLines={1}>{profile.username}</Text>
-                    <Ionicons name="chevron-forward" size={16} color={Colors.gray} />
-                  </PressableScale>
-                );
-              })}
-            </ScrollView>
-          ) : selectedChatId ? (
-            <>
-              {loadingMessages ? (
-                <View style={styles.center}><ActivityIndicator size="small" color={Colors.primary} /></View>
-              ) : (
-                <ScrollView
-                  ref={scrollViewRef}
-                  style={{ flex: 1 }}
-                  contentContainerStyle={styles.messages}
-                  showsVerticalScrollIndicator={false}
-                  onContentSizeChange={() => scrollViewRef.current?.scrollToEnd({ animated: true })}
-                >
-                  {messages.length === 0 ? (
-                    <Text style={styles.empty}>Henüz mesaj yok. Parti kodunu ya da plan yaz.</Text>
-                  ) : (
-                    messages.map((msg) => {
-                      const isMe = msg.senderId === currentUserId;
-                      return (
-                        <Animated.View key={msg.id} entering={Motion.fade} style={[styles.bubble, isMe ? styles.bubbleMe : styles.bubbleOther]}>
-                          <Text style={[styles.bubbleText, isMe && { color: Colors.background }]} selectable>{msg.content}</Text>
-                        </Animated.View>
-                      );
-                    })
-                  )}
-                </ScrollView>
-              )}
-              <View style={styles.composer}>
-                <TextInput
-                  style={styles.input}
-                  placeholder="Mesaj yaz"
-                  placeholderTextColor={Colors.gray}
-                  value={inputText}
-                  onChangeText={setInputText}
-                  onSubmitEditing={handleSend}
-                  returnKeyType="send"
-                  blurOnSubmit={false}
-                />
-                <IconButton icon="arrow-up" label="Gönder" tone="primary" size={38} onPress={inputText.trim() ? handleSend : undefined} />
+          {/* CONTENT AREA */}
+          <View style={styles.content}>
+            
+            {/* 1. CHAT LIST (If multiple and none selected) */}
+            {activeChats.length > 1 && !selectedChatId ? (
+              <ScrollView style={styles.listScroll} showsVerticalScrollIndicator={false}>
+                <Text style={styles.listSectionTitle}>Aktif Oyuncular</Text>
+                {activeChats.map((chat) => {
+                  const { profile } = getOtherUser(chat);
+                  return (
+                    <TouchableOpacity
+                      key={chat.id}
+                      style={styles.chatRow}
+                      onPress={() => setSelectedChatId(chat.id)}
+                    >
+                      {profile.profilePicBase64 ? (
+                        <Image 
+                          source={{ uri: `data:image/jpeg;base64,${profile.profilePicBase64}` }} 
+                          style={styles.rowAvatar} 
+                        />
+                      ) : (
+                        <View style={styles.rowAvatarPlaceholder}>
+                          <Ionicons name="person" size={18} color={Colors.gray} />
+                        </View>
+                      )}
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.rowName} numberOfLines={1}>{profile.username}</Text>
+                        <Text style={styles.rowSubtext}>Mesaj göndermek için dokunun</Text>
+                      </View>
+                      <Ionicons name="chevron-forward" size={16} color={Colors.gray} />
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+            ) : selectedChatId ? (
+              
+              /* 2. CONVERSATION VIEW */
+              <>
+                {loadingMessages ? (
+                  <View style={styles.centerContainer}>
+                    <ActivityIndicator size="small" color={Colors.primary} />
+                  </View>
+                ) : (
+                  <ScrollView 
+                    ref={scrollViewRef}
+                    style={styles.messagesScroll}
+                    contentContainerStyle={styles.messagesContent}
+                    showsVerticalScrollIndicator={false}
+                    onContentSizeChange={() => scrollViewRef.current?.scrollToEnd({ animated: true })}
+                  >
+                    {messages.length === 0 ? (
+                      <View style={styles.emptyMessages}>
+                        <Ionicons name="chatbubble-ellipses-outline" size={28} color={Colors.gray} />
+                        <Text style={styles.emptyText}>Henüz mesaj yok. İlk mesajı siz yazın!</Text>
+                      </View>
+                    ) : (
+                      messages.map((msg) => {
+                        const isMe = msg.senderId === currentUserId;
+                        return (
+                          <View 
+                            key={msg.id} 
+                            style={[
+                              styles.messageBubbleWrapper, 
+                              isMe ? styles.myBubbleWrapper : styles.otherBubbleWrapper
+                            ]}
+                          >
+                            <View 
+                              style={[
+                                styles.messageBubble, 
+                                isMe ? styles.myBubble : styles.otherBubble
+                              ]}
+                            >
+                              <Text style={isMe ? styles.myBubbleText : styles.otherBubbleText}>
+                                {msg.content}
+                              </Text>
+                            </View>
+                          </View>
+                        );
+                      })
+                    )}
+                  </ScrollView>
+                )}
+
+                {/* TEXT INPUT FOOTER */}
+                <View style={styles.inputContainer}>
+                  <TextInput
+                    style={styles.textInput}
+                    placeholder="Mesaj yaz..."
+                    placeholderTextColor={Colors.gray}
+                    value={inputText}
+                    onChangeText={setInputText}
+                    onSubmitEditing={handleSend}
+                    multiline={false}
+                  />
+                  <TouchableOpacity 
+                    style={styles.sendBtn}
+                    onPress={handleSend}
+                  >
+                    <Ionicons name="send" size={16} color={Colors.background} />
+                  </TouchableOpacity>
+                </View>
+              </>
+            ) : (
+              <View style={styles.centerContainer}>
+                <Text style={{ color: Colors.gray }}>Sohbet seçilmedi.</Text>
               </View>
-            </>
-          ) : (
-            <View style={styles.center}><Text style={styles.empty}>Bir sohbet seç.</Text></View>
-          )}
-        </Animated.View>
+            )}
+
+          </View>
+
+        </View>
       )}
     </KeyboardAvoidingView>
   );
 };
 
 const styles = StyleSheet.create({
-  wrapper: { position: 'absolute', zIndex: 50, alignItems: 'flex-end' },
-  fab: {
+  wrapper: {
+    position: 'absolute',
+    zIndex: 9999,
+  },
+  webWrapper: {
+    bottom: 24,
+    right: 24,
+  },
+  mobileWrapper: {
+    bottom: Platform.OS === 'ios' ? 175 : 145, // Places it cleanly above the bottom tabs and verification toast
+    right: 16,
+  },
+  expandedWrapper: {
+    // When open, give it proper dimensions
+    width: Platform.OS === 'web' ? 320 : '90%',
+    maxWidth: 340,
+  },
+  chatBubble: {
+    backgroundColor: Colors.primary,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderRadius: 24,
+    shadowColor: Colors.primary,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 6,
+    gap: 8,
+  },
+  bubbleText: {
+    color: Colors.background,
+    fontWeight: '900',
+    fontSize: 13,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  badgeDot: {
+    position: 'absolute',
+    top: 2,
+    right: 2,
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: Colors.danger,
+    borderWidth: 1.5,
+    borderColor: Colors.background,
+  },
+  chatBox: {
+    backgroundColor: Colors.surface,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(0, 255, 135, 0.2)',
+    overflow: 'hidden',
+    height: 400,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.4,
+    shadowRadius: 15,
+    elevation: 10,
+    width: '100%',
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    backgroundColor: '#16191B',
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(255,255,255,0.05)',
+  },
+  headerLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+    gap: 8,
+  },
+  headerTitle: {
+    color: Colors.text,
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  backButton: {
+    padding: 2,
+  },
+  userHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    height: 48,
-    paddingHorizontal: 18,
-    borderRadius: Radius.pill,
-    backgroundColor: Colors.primary,
-    ...(Platform.OS === 'web' ? ({ boxShadow: '0 8px 24px rgba(0,0,0,0.28)' } as any) : { elevation: 6, shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 12, shadowOffset: { width: 0, height: 6 } }),
+    flex: 1,
   },
-  fabText: { color: Colors.background, fontSize: 15, fontWeight: '700' },
-  dot: { position: 'absolute', top: 6, right: 8, width: 10, height: 10, borderRadius: 5, backgroundColor: Colors.success, borderWidth: 2, borderColor: Colors.primary },
-  box: {
+  headerAvatar: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+  },
+  headerAvatarPlaceholder: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: 'rgba(255,255,255,0.05)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  headerName: {
+    color: Colors.text,
+    fontSize: 13,
+    fontWeight: '800',
+    flex: 1,
+  },
+  closeButton: {
+    padding: 2,
+  },
+  content: {
+    flex: 1,
+    backgroundColor: Colors.background,
+  },
+  listScroll: {
+    flex: 1,
+    padding: 12,
+  },
+  listSectionTitle: {
+    color: Colors.primary,
+    fontSize: 11,
+    fontWeight: '800',
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+    marginBottom: 8,
+  },
+  chatRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
     backgroundColor: Colors.surface,
-    borderRadius: Radius.xl,
+    padding: 10,
+    borderRadius: 8,
+    marginBottom: 8,
     borderWidth: 1,
-    borderColor: Colors.border,
-    overflow: 'hidden',
-    ...(Platform.OS === 'web' ? ({ boxShadow: '0 16px 48px rgba(0,0,0,0.35)', transformOrigin: 'bottom right' } as any) : { elevation: 10, shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 20, shadowOffset: { width: 0, height: 10 } }),
+    borderColor: 'rgba(255,255,255,0.02)',
+    gap: 10,
   },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: Colors.border },
-  headerUser: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, minWidth: 0, paddingLeft: 4 },
-  headerName: { color: Colors.text, fontSize: 15, fontWeight: '600', flexShrink: 1, paddingLeft: 4 },
-  chatRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 10, borderRadius: Radius.md },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  messages: { padding: 12, gap: 6, flexGrow: 1, justifyContent: 'flex-end' },
-  empty: { color: Colors.gray, fontSize: 14, textAlign: 'center', padding: 16 },
-  bubble: { maxWidth: '80%', paddingHorizontal: 14, paddingVertical: 9, borderRadius: 18 },
-  bubbleMe: { alignSelf: 'flex-end', backgroundColor: Colors.primary, borderBottomRightRadius: 6 },
-  bubbleOther: { alignSelf: 'flex-start', backgroundColor: Colors.raised, borderBottomLeftRadius: 6 },
-  bubbleText: { color: Colors.text, fontSize: 15, lineHeight: 20 },
-  composer: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 10, borderTopWidth: 1, borderTopColor: Colors.border },
-  input: { flex: 1, height: 40, borderRadius: 20, paddingHorizontal: 16, backgroundColor: Colors.raised, borderWidth: 1, borderColor: Colors.border, color: Colors.text, fontSize: 15 },
+  rowAvatar: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+  },
+  rowAvatarPlaceholder: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: 'rgba(255,255,255,0.05)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  rowName: {
+    color: Colors.text,
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  rowSubtext: {
+    color: Colors.gray,
+    fontSize: 10,
+    marginTop: 2,
+  },
+  centerContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  messagesScroll: {
+    flex: 1,
+  },
+  messagesContent: {
+    padding: 12,
+    gap: 8,
+    flexGrow: 1,
+  },
+  emptyMessages: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 24,
+    gap: 8,
+  },
+  emptyText: {
+    color: Colors.gray,
+    fontSize: 12,
+    textAlign: 'center',
+  },
+  messageBubbleWrapper: {
+    flexDirection: 'row',
+    width: '100%',
+    marginVertical: 2,
+  },
+  myBubbleWrapper: {
+    justifyContent: 'flex-end',
+  },
+  otherBubbleWrapper: {
+    justifyContent: 'flex-start',
+  },
+  messageBubble: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 12,
+    maxWidth: '75%',
+  },
+  myBubble: {
+    backgroundColor: Colors.primary,
+    borderTopRightRadius: 2,
+  },
+  otherBubble: {
+    backgroundColor: Colors.surface,
+    borderTopLeftRadius: 2,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.04)',
+  },
+  myBubbleText: {
+    color: Colors.background,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  otherBubbleText: {
+    color: Colors.text,
+    fontSize: 13,
+  },
+  inputContainer: {
+    flexDirection: 'row',
+    padding: 10,
+    backgroundColor: Colors.surface,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(255,255,255,0.05)',
+    alignItems: 'center',
+    gap: 8,
+  },
+  textInput: {
+    flex: 1,
+    backgroundColor: Colors.background,
+    color: Colors.text,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 20,
+    fontSize: 13,
+  },
+  sendBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: Colors.primary,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
 });

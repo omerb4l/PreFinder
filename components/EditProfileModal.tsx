@@ -1,11 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { View, StyleSheet } from 'react-native';
-import { Text } from '@/components/ui/AppText';
+import { View, Text, StyleSheet, Modal, TouchableOpacity, TextInput, ScrollView, Image, Alert, Platform } from 'react-native';
 import { Colors } from '@/constants/theme';
 import { Ionicons } from '@expo/vector-icons';
-import { Avatar, Button, Chip, Field, Notice, Sheet } from '@/components/ui/kit';
-import { PressableScale } from '@/components/ui/PressableScale';
-import { notify } from '@/components/ui/dialogs';
+import { PrimaryButton } from './PrimaryButton';
+import { CustomTextInput } from './CustomTextInput';
 import * as ImagePicker from 'expo-image-picker';
 import { auth, db } from '@/firebaseConfig';
 import { doc, updateDoc } from 'firebase/firestore';
@@ -20,7 +18,7 @@ const ROLES = [
   { id: 'Duelist', name: 'Düellocu' },
   { id: 'Sentinel', name: 'Gözcü' },
   { id: 'Initiator', name: 'Öncü' },
-  { id: 'Controller', name: 'Kontrol uzmanı' },
+  { id: 'Controller', name: 'Kontrol Uzmanı' },
 ];
 
 export const EditProfileModal = ({ isVisible, onClose, userData }: EditProfileModalProps) => {
@@ -39,8 +37,13 @@ export const EditProfileModal = ({ isVisible, onClose, userData }: EditProfileMo
     }
   }, [isVisible, userData]);
 
-  const [error, setError] = useState('');
-  const showAlert = (title: string, message: string) => notify(message, title);
+  const showAlert = (title: string, message: string) => {
+    if (Platform.OS === 'web') {
+      window.alert(`${title}: ${message}`);
+    } else {
+      Alert.alert(title, message);
+    }
+  };
 
   const pickImage = async () => {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -73,11 +76,10 @@ export const EditProfileModal = ({ isVisible, onClose, userData }: EditProfileMo
     if (!user) return;
 
     if (!username.trim()) {
-      setError('Kullanıcı adı boş olamaz.');
+      showAlert('Hata', 'Kullanıcı adı boş olamaz.');
       return;
     }
 
-    setError('');
     setLoading(true);
     try {
       await updateDoc(doc(db, 'users', user.uid), {
@@ -86,62 +88,133 @@ export const EditProfileModal = ({ isVisible, onClose, userData }: EditProfileMo
         mainAgents: selectedAgents,
         profilePicBase64: base64Image,
       });
-            onClose();
+      showAlert('Başarılı', 'Profiliniz güncellendi.');
+      onClose();
     } catch (error) {
       console.error('Update error:', error);
-      setError('Profil kaydedilemedi. Tekrar dene.');
+      showAlert('Hata', 'Profil güncellenirken bir sorun oluştu.');
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <Sheet
-      visible={isVisible}
-      onClose={onClose}
-      title="Profili düzenle"
-      width={480}
-      footer={
-        <View style={{ gap: 10 }}>
-          {!!error && <Notice>{error}</Notice>}
-          <Button title="Kaydet" full size="lg" loading={loading} onPress={handleSave} />
-        </View>
-      }
-    >
-      <View style={styles.avatarSection}>
-        <PressableScale onPress={pickImage} style={styles.avatarPicker} accessibilityLabel="Profil fotoğrafını değiştir">
-          <Avatar base64={base64Image} size={96} name={username} />
-          <View style={styles.editBadge}>
-            <Ionicons name="camera" size={14} color={Colors.background} />
+    <Modal visible={isVisible} transparent animationType="slide" onRequestClose={onClose}>
+      <View style={styles.overlay}>
+        <View style={styles.container}>
+          <View style={styles.header}>
+            <Text style={styles.title}>Profili Düzenle</Text>
+            <TouchableOpacity onPress={onClose}>
+              <Ionicons name="close" size={24} color={Colors.text} />
+            </TouchableOpacity>
           </View>
-        </PressableScale>
-        <Text style={styles.hint}>Fotoğrafı değiştirmek için dokun</Text>
-      </View>
 
-      <View style={styles.group}>
-        <Field label="Kullanıcı adı" value={username} onChangeText={setUsername} placeholder="Kullanıcı adın" autoCapitalize="none" />
-      </View>
+          <ScrollView showsVerticalScrollIndicator={false}>
+            <View style={styles.avatarSection}>
+              <TouchableOpacity onPress={pickImage} style={styles.avatarPicker}>
+                {base64Image ? (
+                  <Image source={{ uri: `data:image/jpeg;base64,${base64Image}` }} style={styles.avatarImage} />
+                ) : (
+                  <View style={styles.avatarPlaceholder}>
+                    <Ionicons name="camera" size={32} color={Colors.gray} />
+                  </View>
+                )}
+                <View style={styles.editIconBadge}>
+                  <Ionicons name="pencil" size={14} color="#fff" />
+                </View>
+              </TouchableOpacity>
+              <Text style={styles.avatarHint}>Fotoğrafı Değiştirmek İçin Dokun</Text>
+            </View>
 
-      <View style={styles.group}>
-        <Field label="Hakkında" value={bio} onChangeText={setBio} placeholder="Nasıl oynadığını kısaca anlat" multiline maxLength={100} hint={`${bio.length}/100`} />
-      </View>
+            <CustomTextInput
+              label="Kullanıcı Adı"
+              value={username}
+              onChangeText={setUsername}
+              placeholder="Kullanıcı adınız"
+            />
 
-      <Text style={styles.label}>Oynadığın roller</Text>
-      <View style={styles.wrap}>
-        {ROLES.map((role) => (
-          <Chip key={role.id} label={role.name} selected={selectedAgents.includes(role.id)} onPress={() => toggleAgent(role.id)} />
-        ))}
+            <View style={styles.inputGroup}>
+              <Text style={styles.label}>Biyografi</Text>
+              <TextInput
+                style={[styles.input, styles.textArea]}
+                value={bio}
+                onChangeText={setBio}
+                placeholder="Kendinden bahset..."
+                placeholderTextColor={Colors.gray}
+                multiline
+                maxLength={100}
+              />
+              <Text style={styles.charCount}>{bio.length}/100</Text>
+            </View>
+
+            <View style={styles.inputGroup}>
+              <Text style={styles.label}>Ana Roller</Text>
+              <View style={styles.agentsGrid}>
+                {ROLES.map(role => (
+                  <TouchableOpacity
+                    key={role.id}
+                    style={[styles.agentChip, selectedAgents.includes(role.id) && styles.agentChipActive]}
+                    onPress={() => toggleAgent(role.id)}
+                  >
+                    <Text style={[styles.agentChipText, selectedAgents.includes(role.id) && styles.agentChipTextActive]}>
+                      {role.name}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </View>
+
+            <View style={styles.footer}>
+              <PrimaryButton title="Kaydet" onPress={handleSave} loading={loading} />
+              <TouchableOpacity onPress={onClose} style={styles.cancelBtn}>
+                <Text style={styles.cancelText}>İptal</Text>
+              </TouchableOpacity>
+            </View>
+          </ScrollView>
+        </View>
       </View>
-    </Sheet>
+    </Modal>
   );
 };
 
 const styles = StyleSheet.create({
-  avatarSection: { alignItems: 'center', gap: 10, marginBottom: 20 },
-  avatarPicker: { position: 'relative' },
-  editBadge: { position: 'absolute', right: 0, bottom: 0, width: 30, height: 30, borderRadius: 15, backgroundColor: Colors.primary, alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderColor: Colors.surface },
-  hint: { color: Colors.gray, fontSize: 13 },
-  group: { marginBottom: 18 },
-  label: { color: Colors.text, fontSize: 14, fontWeight: '600', marginBottom: 10 },
-  wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  overlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 25, 35, 0.9)',
+    justifyContent: Platform.OS === 'web' ? 'center' : 'flex-end',
+    alignItems: Platform.OS === 'web' ? 'center' : 'stretch',
+    padding: Platform.OS === 'web' ? 20 : 0,
+  },
+  container: {
+    backgroundColor: Colors.surface,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    borderBottomLeftRadius: Platform.OS === 'web' ? 24 : 0,
+    borderBottomRightRadius: Platform.OS === 'web' ? 24 : 0,
+    padding: 24,
+    maxHeight: '90%',
+    width: '100%',
+    maxWidth: Platform.OS === 'web' ? 500 : '100%',
+  },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 },
+  title: { color: Colors.text, fontSize: 20, fontWeight: '800' },
+  avatarSection: { alignItems: 'center', marginBottom: 24 },
+  avatarPicker: { width: 100, height: 100, borderRadius: 50, backgroundColor: Colors.background, borderWidth: 2, borderColor: Colors.primary, position: 'relative' },
+  avatarImage: { width: '100%', height: '100%', borderRadius: 50 },
+  avatarPlaceholder: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  editIconBadge: { position: 'absolute', bottom: 0, right: 0, backgroundColor: Colors.primary, width: 28, height: 28, borderRadius: 14, justifyContent: 'center', alignItems: 'center', borderWidth: 3, borderColor: Colors.surface },
+  avatarHint: { color: Colors.gray, fontSize: 12, marginTop: 8 },
+  inputGroup: { marginBottom: 20 },
+  label: { color: Colors.text, fontSize: 14, fontWeight: '600', marginBottom: 8 },
+  input: { backgroundColor: Colors.background, color: Colors.text, padding: 12, borderRadius: 8, fontSize: 14 },
+  textArea: { height: 80, textAlignVertical: 'top' },
+  charCount: { color: Colors.gray, fontSize: 10, textAlign: 'right', marginTop: 4 },
+  agentsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  agentChip: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 20, backgroundColor: Colors.background, borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)' },
+  agentChipActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
+  agentChipText: { color: Colors.gray, fontSize: 12, fontWeight: '700' },
+  agentChipTextActive: { color: Colors.background },
+  footer: { marginTop: 12, gap: 12 },
+  cancelBtn: { padding: 12, alignItems: 'center' },
+  cancelText: { color: Colors.gray, fontSize: 14, fontWeight: '600' },
 });

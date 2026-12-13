@@ -1,7 +1,5 @@
 import React, { useState } from 'react';
-import { View, StyleSheet, TouchableOpacity, ScrollView, KeyboardAvoidingView, Platform, Image, Modal } from 'react-native';
-import { notify } from '@/components/ui/dialogs';
-import { Text } from '@/components/ui/AppText';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, KeyboardAvoidingView, Platform, Image, Modal, Alert } from 'react-native';
 import { Colors } from '@/constants/theme';
 import { AuthCard } from '@/components/AuthCard';
 import { CustomTextInput } from '@/components/CustomTextInput';
@@ -83,8 +81,13 @@ export default function VerificationScreen() {
   const [isRankModalVisible, setIsRankModalVisible] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  const showAlert = (title: string, message: string) => notify(message, title);
-
+  const showAlert = (title: string, message: string) => {
+    if (Platform.OS === 'web') {
+      window.alert(`${title}: ${message}`);
+    } else {
+      Alert.alert(title, message);
+    }
+  };
 
   const pickProfilePic = async () => {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -222,7 +225,7 @@ export default function VerificationScreen() {
                   </View>
                 )}
                 <View style={styles.avatarBadge}>
-                  <Ionicons name="add" size={16} color="#121A22" />
+                  <Ionicons name="add" size={16} color="#0F1923" />
                 </View>
               </TouchableOpacity>
               <Text style={styles.avatarText}>Profil Fotoğrafı Ekle</Text>
@@ -402,7 +405,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 2,
-    borderColor: '#121A22',
+    borderColor: '#0F1923',
   },
   avatarText: {
     color: Colors.gray,
@@ -421,7 +424,7 @@ const styles = StyleSheet.create({
   selector: {
     backgroundColor: Colors.surface,
     padding: 12,
-    borderRadius: 12,
+    borderRadius: 8,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
@@ -449,10 +452,10 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   roleBadge: {
-    backgroundColor: '#1A242E',
+    backgroundColor: '#1F2326',
     paddingHorizontal: 16,
     paddingVertical: 10,
-    borderRadius: 12,
+    borderRadius: 8,
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.05)',
   },
@@ -466,7 +469,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   roleBadgeTextActive: {
-    color: '#121A22',
+    color: '#0F1923',
   },
   uploadArea: {
     height: 160,
@@ -538,7 +541,7 @@ const styles = StyleSheet.create({
     padding: 8,
   },
   rankItemActive: {
-    backgroundColor: 'rgba(255, 70, 85, 0.1)',
+    backgroundColor: 'rgba(0, 255, 135, 0.1)',
     borderColor: Colors.primary,
   },
   modalRankIcon: {

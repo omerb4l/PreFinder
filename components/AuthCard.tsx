@@ -1,36 +1,52 @@
 import React from 'react';
-import { StyleSheet, View } from 'react-native';
-import Animated from 'react-native-reanimated';
-import { Colors, MaxWidth, Radius } from '@/constants/theme';
-import { Motion } from '@/components/ui/motion';
-import { useLayout } from '@/components/ui/useLayout';
+import { View, StyleSheet, Platform, useWindowDimensions } from 'react-native';
 
 interface AuthCardProps {
   children: React.ReactNode;
 }
 
 export const AuthCard = ({ children }: AuthCardProps) => {
-  const { isPhone } = useLayout();
+  const { width } = useWindowDimensions();
+  const isWeb = Platform.OS === 'web';
+  const cardWidth = isWeb ? Math.min(width * 0.9, 420) : '100%';
+
   return (
-    <View style={[styles.container, isPhone && styles.containerPhone]}>
-      <Animated.View entering={Motion.enter} style={[styles.card, isPhone && styles.cardPhone]}>
+    <View style={styles.container}>
+      <View style={[styles.card, { width: cardWidth as any }]}>
         {children}
-      </Animated.View>
+      </View>
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, width: '100%' },
-  containerPhone: { padding: 16, justifyContent: 'flex-start', paddingTop: 8 },
-  card: {
+  container: {
+    flex: 1,
+    backgroundColor: 'transparent', // Transparent container to let AuthBackground show through
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 20,
     width: '100%',
-    maxWidth: MaxWidth.form,
-    padding: 32,
-    backgroundColor: Colors.surface,
-    borderRadius: Radius.xl,
-    borderWidth: 1,
-    borderColor: Colors.border,
   },
-  cardPhone: { padding: 20, borderRadius: Radius.lg },
+  card: {
+    padding: Platform.OS === 'web' ? 40 : 24,
+    backgroundColor: 'rgba(31, 35, 38, 0.55)', // Elegant semi-transparent dark pane
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+    ...Platform.select({
+      web: {
+        backdropFilter: 'blur(20px)',
+        WebkitBackdropFilter: 'blur(20px)', // Safari support
+        boxShadow: '0 8px 32px 0 rgba(0, 0, 0, 0.37), 0 0 16px rgba(0, 255, 135, 0.05)',
+      },
+      default: {
+        shadowColor: '#000000',
+        shadowOffset: { width: 0, height: 8 },
+        shadowOpacity: 0.3,
+        shadowRadius: 10,
+        elevation: 6,
+      },
+    }),
+  },
 });

@@ -1,119 +1,211 @@
-import React, { useEffect, useState } from 'react';
-import { View, StyleSheet, Platform, LayoutChangeEvent } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withTiming, Easing } from 'react-native-reanimated';
+import React, { useState, useEffect } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, Platform, useWindowDimensions, Image } from 'react-native';
+import { Colors, getThemeMode, subscribeTheme, toggleTheme } from '@/constants/theme';
+import { Ionicons } from '@expo/vector-icons';
 import { useRouter, usePathname } from 'expo-router';
-import { doc, onSnapshot } from 'firebase/firestore';
-import { Text } from '@/components/ui/AppText';
-import { Colors, MaxWidth, getThemeMode, subscribeTheme, toggleTheme } from '@/constants/theme';
 import { auth, db } from '@/firebaseConfig';
-import { PressableScale } from '@/components/ui/PressableScale';
-import { Avatar, Button, IconButton } from '@/components/ui/kit';
+import { doc, onSnapshot } from 'firebase/firestore';
 
 interface TopNavBarProps {
   onOpenNotifications: () => void;
-  onCreateLobby: () => void;
   hasUnread?: boolean;
 }
 
-const LINKS = [
-  { path: '/', label: 'Lobiler' },
-  { path: '/forum', label: 'Forum' },
-  { path: '/report', label: 'Şikayet' },
-];
-
-export const TopNavBar = ({ onOpenNotifications, onCreateLobby, hasUnread = false }: TopNavBarProps) => {
+export const TopNavBar = ({ onOpenNotifications, hasUnread = false }: TopNavBarProps) => {
   const router = useRouter();
   const pathname = usePathname();
-  const [profilePic, setProfilePic] = useState<string | null>(null);
-  const [username, setUsername] = useState<string>('');
-  const [themeMode, setThemeMode] = useState(getThemeMode());
-  const [layouts, setLayouts] = useState<Record<string, { x: number; width: number }>>({});
-  const barX = useSharedValue(0);
-  const barW = useSharedValue(0);
+  const { width } = useWindowDimensions();
+  const isWeb = Platform.OS === 'web' && width >= 768;
 
-  useEffect(() => subscribeTheme(setThemeMode), []);
+  const [profilePic, setProfilePic] = useState<string | null>(null);
+  const [themeMode, setThemeMode] = useState(getThemeMode());
 
   useEffect(() => {
-    // The auth callback's return value is ignored by Firebase, so the profile listener has to
-    // be tracked here; otherwise every sign-in left one more snapshot listener running.
-    let unsubUser: (() => void) | null = null;
+    const unsubTheme = subscribeTheme((newTheme) => {
+      setThemeMode(newTheme);
+    });
+    return () => unsubTheme();
+  }, []);
+
+  useEffect(() => {
     const unsubscribeAuth = auth.onAuthStateChanged((user: any) => {
-      unsubUser?.();
-      unsubUser = null;
       if (user) {
-        unsubUser = onSnapshot(doc(db, 'users', user.uid), (snap) => {
-          if (snap.exists()) {
-            setProfilePic(snap.data().profilePicBase64 || null);
-            setUsername(snap.data().username || '');
+        const unsubUser = onSnapshot(doc(db, 'users', user.uid), (doc) => {
+          if (doc.exists()) {
+            setProfilePic(doc.data().profilePicBase64 || null);
           }
         });
+        return () => unsubUser();
       } else {
         setProfilePic(null);
       }
     });
-    return () => {
-      unsubUser?.();
-      unsubscribeAuth();
-    };
+
+    return () => unsubscribeAuth();
   }, []);
 
-  const active = LINKS.find((l) => l.path === pathname)?.path;
-
-  // Slide the underline to the active link.
-  useEffect(() => {
-    const l = active ? layouts[active] : undefined;
-    const cfg = { duration: 260, easing: Easing.out(Easing.cubic) };
-    barX.value = withTiming(l ? l.x : barX.value, cfg);
-    barW.value = withTiming(l ? l.width : 0, cfg);
-  }, [active, layouts, barX, barW]);
-
-  const bar = useAnimatedStyle(() => ({ left: barX.value, width: barW.value }));
-
-  const onLinkLayout = (path: string) => (e: LayoutChangeEvent) => {
-    const { x, width } = e.nativeEvent.layout;
-    setLayouts((prev) => (prev[path]?.x === x && prev[path]?.width === width ? prev : { ...prev, [path]: { x, width } }));
-  };
+  const isActive = (path: string) => pathname === path;
 
   return (
-    <View style={styles.wrap}>
-      <View style={styles.inner}>
-        <PressableScale onPress={() => router.push('/')} accessibilityRole="link" scaleTo={0.98}>
-          <Text style={styles.logo}>PreFinder</Text>
-        </PressableScale>
+    <View style={[styles.topNav, { backgroundColor: Colors.surface, borderBottomColor: Colors.surface === '#F5F2EC' ? 'rgba(0,0,0,0.05)' : 'rgba(255,255,255,0.05)' }]}>
+      <View style={styles.navLeft}>
+        <TouchableOpacity onPress={() => router.push('/')}>
+          <Text style={styles.logoText}>
+            Pre<Text style={styles.logoAccent}>Finder</Text>
+          </Text>
+        </TouchableOpacity>
+      </View>
 
-        <View style={styles.links}>
-          {LINKS.map((l) => (
-            <PressableScale key={l.path} onPress={() => router.push(l.path as any)} onLayout={onLinkLayout(l.path)} accessibilityRole="link" style={styles.link} scaleTo={0.98}>
-              <Text style={[styles.linkText, active === l.path && styles.linkActive]}>{l.label}</Text>
-            </PressableScale>
-          ))}
-          <Animated.View style={[styles.bar, bar]} />
+      {isWeb && (
+        <View style={styles.navCenter}>
+          <TouchableOpacity 
+            style={styles.navLink}
+            onPress={() => router.push('/')}
+          >
+            <Text style={[styles.navLinkText, isActive('/') && styles.navLinkActive]}>
+              Oyuncu Bul
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity 
+            style={styles.navLink}
+            onPress={() => router.push('/report')}
+          >
+            <Text style={[styles.navLinkText, isActive('/report') && styles.navLinkActive]}>
+              Oyuncu Şikayet Et
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity 
+            style={styles.navLink}
+            onPress={() => router.push('/forum')}
+          >
+            <Text style={[styles.navLinkText, isActive('/forum') && styles.navLinkActive]}>
+              Forum
+            </Text>
+          </TouchableOpacity>
         </View>
+      )}
 
-        <View style={styles.right}>
-          <Button title="Lobi kur" icon="add" size="sm" onPress={onCreateLobby} />
-          {Platform.OS === 'web' && (
-            <IconButton icon={themeMode === 'light' ? 'moon-outline' : 'sunny-outline'} label="Temayı değiştir" onPress={toggleTheme} />
-          )}
-          <IconButton icon="notifications-outline" label="Bildirimler" dot={hasUnread} onPress={onOpenNotifications} />
-          <PressableScale onPress={() => router.push('/profile')} accessibilityLabel="Profil" scaleTo={0.94} style={[styles.avatarRing, pathname === '/profile' && { borderColor: Colors.primary }]}>
-            <Avatar base64={profilePic} name={username} size={34} />
-          </PressableScale>
-        </View>
+      <View style={styles.navRight}>
+        <TouchableOpacity 
+          style={styles.iconButton}
+          onPress={toggleTheme}
+        >
+          <Ionicons 
+            name={themeMode === 'light' ? "moon-outline" : "sunny-outline"} 
+            size={22} 
+            color={Colors.text} 
+          />
+        </TouchableOpacity>
+
+        <TouchableOpacity 
+          style={styles.iconButton}
+          onPress={onOpenNotifications}
+        >
+          <View>
+            <Ionicons name="notifications-outline" size={22} color={Colors.text} />
+            {hasUnread && <View style={styles.badge} />}
+          </View>
+        </TouchableOpacity>
+        <TouchableOpacity 
+          style={styles.profileBox}
+          onPress={() => router.push('/profile')}
+        >
+          <View style={styles.profileAvatarSmall}>
+            {profilePic ? (
+              <Image 
+                source={{ uri: `data:image/jpeg;base64,${profilePic}` }} 
+                style={styles.avatarImage} 
+              />
+            ) : (
+              <Ionicons name="person" size={18} color={Colors.gray} />
+            )}
+          </View>
+        </TouchableOpacity>
       </View>
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  wrap: { backgroundColor: Colors.background, borderBottomWidth: 1, borderBottomColor: Colors.border, zIndex: 100 },
-  inner: { height: 64, width: '100%', maxWidth: MaxWidth.page + 64, alignSelf: 'center', paddingHorizontal: 32, flexDirection: 'row', alignItems: 'center', gap: 32 },
-  logo: { fontSize: 26, fontWeight: '700', color: Colors.primary },
-  links: { flex: 1, flexDirection: 'row', alignSelf: 'stretch', gap: 24 },
-  link: { justifyContent: 'center', paddingHorizontal: 2 },
-  linkText: { color: Colors.gray, fontSize: 15, fontWeight: '500' },
-  linkActive: { color: Colors.text, fontWeight: '600' },
-  bar: { position: 'absolute', bottom: -1, height: 2, borderRadius: 1, backgroundColor: Colors.primary },
-  right: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  avatarRing: { borderRadius: 20, borderWidth: 2, borderColor: 'transparent', padding: 1 },
+  topNav: {
+    height: 70,
+    backgroundColor: Colors.surface,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 24,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(255,255,255,0.05)',
+    zIndex: 100,
+  },
+  navLeft: {
+    flex: 1,
+  },
+  navCenter: {
+    flex: 2,
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: 32,
+  },
+  navRight: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 16,
+  },
+  logoText: {
+    fontSize: 22,
+    fontWeight: '900',
+    color: Colors.text,
+  },
+  logoAccent: {
+    color: Colors.primary,
+  },
+  navLink: {
+    paddingVertical: 8,
+  },
+  navLinkText: {
+    color: Colors.gray,
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  navLinkActive: {
+    color: Colors.primary,
+  },
+  iconButton: {
+    padding: 4,
+  },
+  profileBox: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#2A2E33',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.1)',
+  },
+  profileAvatarSmall: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 16,
+    justifyContent: 'center',
+    alignItems: 'center',
+    overflow: 'hidden',
+  },
+  avatarImage: {
+    width: '100%',
+    height: '100%',
+    resizeMode: 'cover',
+  },
+  badge: {
+    position: 'absolute',
+    top: -2,
+    right: 0,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: Colors.danger,
+    borderWidth: 1,
+    borderColor: Colors.surface,
+  },
 });
