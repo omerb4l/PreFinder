@@ -4,7 +4,12 @@ import { Stack, router, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { Alert, Platform } from 'react-native';
 import 'react-native-reanimated';
-import { Colors, getThemeMode, subscribeTheme } from '@/constants/theme';
+import { Colors, applyWebPalette, getThemeMode, subscribeTheme } from '@/constants/theme';
+import * as SplashScreen from 'expo-splash-screen';
+import { useFonts, Barlow_400Regular, Barlow_500Medium, Barlow_600SemiBold, Barlow_700Bold } from '@expo-google-fonts/barlow';
+import { BarlowCondensed_600SemiBold, BarlowCondensed_700Bold } from '@expo-google-fonts/barlow-condensed';
+
+SplashScreen.preventAutoHideAsync().catch(() => {});
 
 import { auth, db } from '@/firebaseConfig';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
@@ -19,6 +24,18 @@ export default function RootLayout() {
   const [authInitialized, setAuthInitialized] = useState(false);
   const [user, setUser] = useState<any>(null);
   const segments = useSegments();
+  const [fontsLoaded, fontError] = useFonts({
+    Barlow_400Regular,
+    Barlow_500Medium,
+    Barlow_600SemiBold,
+    Barlow_700Bold,
+    BarlowCondensed_600SemiBold,
+    BarlowCondensed_700Bold,
+  });
+
+  useEffect(() => {
+    if (fontsLoaded || fontError) SplashScreen.hideAsync().catch(() => {});
+  }, [fontsLoaded, fontError]);
 
   useEffect(() => {
     const unsubscribe = subscribeTheme((newTheme) => {
@@ -28,14 +45,7 @@ export default function RootLayout() {
   }, []);
 
   useEffect(() => {
-    if (Platform.OS === 'web') {
-      const root = document.documentElement;
-      root.style.setProperty('--background', '#0F1923');
-      root.style.setProperty('--surface', '#1F2326');
-      root.style.setProperty('--primary', '#00FF87');
-      root.style.setProperty('--text', '#ECE8E1');
-      root.style.setProperty('--gray', '#8B97A3');
-    }
+    applyWebPalette(getThemeMode());
   }, []);
 
   useEffect(() => {
@@ -91,7 +101,8 @@ export default function RootLayout() {
 
   // Auth Guard & Auto-Login Routing
   useEffect(() => {
-    if (!authInitialized) return;
+    // Don't navigate before the navigator exists (it mounts once fonts are ready).
+    if (!authInitialized || !(fontsLoaded || fontError)) return;
 
     const inAuthGroup = segments[0] === '(auth)';
 
@@ -126,7 +137,7 @@ export default function RootLayout() {
         checkUserRankAndRedirect();
       }
     }
-  }, [authInitialized, user, segments]);
+  }, [authInitialized, user, segments, fontsLoaded, fontError]);
 
   const navTheme = {
     ...(themeMode === 'light' ? DefaultTheme : DarkTheme),
@@ -137,6 +148,9 @@ export default function RootLayout() {
       text: Colors.text,
     }
   };
+
+  // Hold the splash until the typeface is ready so text doesn't jump on first paint.
+  if (!fontsLoaded && !fontError) return null;
 
   return (
     <ThemeProvider value={navTheme}>

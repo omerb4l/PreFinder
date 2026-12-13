@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, Modal, TouchableOpacity, ScrollView, Platform, ActivityIndicator, Image, Alert } from 'react-native';
+import { View, StyleSheet, Modal, TouchableOpacity, ScrollView, Platform, ActivityIndicator, Image, Alert } from 'react-native';
+import { Text } from '@/components/ui/AppText';
 import { Colors } from '@/constants/theme';
 import { Ionicons } from '@expo/vector-icons';
-import Animated, { FadeInDown } from 'react-native-reanimated';
+import Animated from 'react-native-reanimated';
 import * as Clipboard from 'expo-clipboard';
 import { auth, db } from '@/firebaseConfig';
 import { collection, query, where, onSnapshot, doc, updateDoc, getDoc } from 'firebase/firestore';
@@ -205,8 +206,7 @@ export const NotificationsModal = ({ isVisible, onClose }: NotificationsModalPro
         activeOpacity={1} 
         onPress={onClose}
       >
-        <Animated.View 
-          entering={FadeInDown.duration(300)}
+        <Animated.View
           style={styles.container}
         >
           <TouchableOpacity activeOpacity={1} style={styles.content}>
@@ -269,7 +269,7 @@ export const NotificationsModal = ({ isVisible, onClose }: NotificationsModalPro
                                   {notif.requesterRank ? VALORANT_RANKS[notif.requesterRank].name : 'Belirsiz'}
                                 </Text>
                                 {notif.requesterVerified && (
-                                  <Ionicons name="checkmark-circle" size={12} color="#00FF87" style={{ marginLeft: 4 }} />
+                                  <Ionicons name="checkmark-circle" size={12} color={Colors.primary} style={{ marginLeft: 4 }} />
                                 )}
                               </View>
                             </View>
@@ -282,7 +282,7 @@ export const NotificationsModal = ({ isVisible, onClose }: NotificationsModalPro
                             style={[styles.btn, styles.acceptBtn]}
                             onPress={() => handleAction(notif.id, 'accepted')}
                           >
-                            <Text style={styles.acceptBtnText}>Kabul Et</Text>
+                            <Text style={styles.acceptBtnText}>Kabul et</Text>
                           </TouchableOpacity>
                           <TouchableOpacity 
                             style={[styles.btn, styles.rejectBtn]}
@@ -341,7 +341,7 @@ const styles = StyleSheet.create({
     maxWidth: 350,
   },
   content: {
-    backgroundColor: '#1F2326',
+    backgroundColor: '#1A242E',
     borderRadius: 12,
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.05)',
@@ -453,7 +453,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
     marginTop: 10,
-    backgroundColor: 'rgba(0, 255, 135, 0.05)',
+    backgroundColor: 'rgba(255, 70, 85, 0.05)',
     alignSelf: 'flex-start',
     paddingHorizontal: 8,
     paddingVertical: 4,
@@ -476,7 +476,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   acceptBtn: {
-    backgroundColor: Colors.primary,
+    backgroundColor: Colors.success,
   },
   acceptBtnText: {
     color: Colors.background,

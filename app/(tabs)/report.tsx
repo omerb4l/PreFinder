@@ -1,12 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, TextInput, TouchableOpacity, ScrollView, Platform, useWindowDimensions, Image, Alert, ActivityIndicator } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, ScrollView, Platform, useWindowDimensions, Image, Alert, ActivityIndicator } from 'react-native';
+import { Text, TextInput } from '@/components/ui/AppText';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors, getThemeMode, subscribeTheme } from '@/constants/theme';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { auth, db } from '@/firebaseConfig';
 import { collection, addDoc, serverTimestamp, query, where, getDocs, doc, getDoc } from 'firebase/firestore';
-import ShinyText from '@/components/ShinyText';
 
 const REASONS = [
   "AFK / Oyundan Çıkma",
@@ -219,14 +219,7 @@ export default function ReportScreen() {
       >
         <View style={styles.formContainer}>
           <View style={styles.header}>
-            <ShinyText
-              text="Oyuncu Şikayet Et"
-              style={styles.title}
-              speed={3}
-              delay={1.5}
-              color="#ECE8E1"
-              shineColor="#00FF87"
-            />
+            <Text style={styles.title}>Oyuncu Şikayet Et</Text>
             <Text style={styles.subtitle}>Sistemimizi temiz tutmamıza yardımcı olun.</Text>
           </View>
 

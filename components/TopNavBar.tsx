@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Platform, useWindowDimensions, Image } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, Platform, useWindowDimensions, Image } from 'react-native';
+import { Text } from '@/components/ui/AppText';
 import { Colors, getThemeMode, subscribeTheme, toggleTheme } from '@/constants/theme';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, usePathname } from 'expo-router';
@@ -29,31 +30,36 @@ export const TopNavBar = ({ onOpenNotifications, onOpenAIChatbot, hasUnread = fa
   }, []);
 
   useEffect(() => {
+    // The auth callback's return value is ignored by Firebase, so the profile listener has to
+    // be tracked here; otherwise every sign-in left one more snapshot listener running.
+    let unsubUser: (() => void) | null = null;
     const unsubscribeAuth = auth.onAuthStateChanged((user: any) => {
+      unsubUser?.();
+      unsubUser = null;
       if (user) {
-        const unsubUser = onSnapshot(doc(db, 'users', user.uid), (doc) => {
-          if (doc.exists()) {
-            setProfilePic(doc.data().profilePicBase64 || null);
+        unsubUser = onSnapshot(doc(db, 'users', user.uid), (snap) => {
+          if (snap.exists()) {
+            setProfilePic(snap.data().profilePicBase64 || null);
           }
         });
-        return () => unsubUser();
       } else {
         setProfilePic(null);
       }
     });
 
-    return () => unsubscribeAuth();
+    return () => {
+      unsubUser?.();
+      unsubscribeAuth();
+    };
   }, []);
 
   const isActive = (path: string) => pathname === path;
 
   return (
-    <View style={[styles.topNav, { backgroundColor: Colors.surface, borderBottomColor: Colors.surface === '#F5F2EC' ? 'rgba(0,0,0,0.05)' : 'rgba(255,255,255,0.05)' }]}>
+    <View style={[styles.topNav, { backgroundColor: Colors.background, borderBottomColor: Colors.border }]}>
       <View style={styles.navLeft}>
         <TouchableOpacity onPress={() => router.push('/')}>
-          <Text style={styles.logoText}>
-            Pre<Text style={styles.logoAccent}>Finder</Text>
-          </Text>
+          <Text style={styles.logoText}>PreFinder</Text>
         </TouchableOpacity>
       </View>
 
@@ -63,25 +69,22 @@ export const TopNavBar = ({ onOpenNotifications, onOpenAIChatbot, hasUnread = fa
             style={styles.navLink}
             onPress={() => router.push('/')}
           >
-            <Text style={[styles.navLinkText, isActive('/') && styles.navLinkActive]}>
-              Oyuncu Bul
-            </Text>
+            <Text style={[styles.navLinkText, isActive('/') && styles.navLinkActive]}>Lobiler</Text>
+            {isActive('/') && <View style={styles.navLinkBar} />}
           </TouchableOpacity>
           <TouchableOpacity 
             style={styles.navLink}
             onPress={() => router.push('/report')}
           >
-            <Text style={[styles.navLinkText, isActive('/report') && styles.navLinkActive]}>
-              Oyuncu Şikayet Et
-            </Text>
+            <Text style={[styles.navLinkText, isActive('/report') && styles.navLinkActive]}>Şikayet</Text>
+            {isActive('/report') && <View style={styles.navLinkBar} />}
           </TouchableOpacity>
           <TouchableOpacity 
             style={styles.navLink}
             onPress={() => router.push('/forum')}
           >
-            <Text style={[styles.navLinkText, isActive('/forum') && styles.navLinkActive]}>
-              Forum
-            </Text>
+            <Text style={[styles.navLinkText, isActive('/forum') && styles.navLinkActive]}>Forum</Text>
+            {isActive('/forum') && <View style={styles.navLinkBar} />}
           </TouchableOpacity>
         </View>
       )}
@@ -136,14 +139,12 @@ export const TopNavBar = ({ onOpenNotifications, onOpenAIChatbot, hasUnread = fa
 
 const styles = StyleSheet.create({
   topNav: {
-    height: 70,
-    backgroundColor: Colors.surface,
+    height: 64,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 24,
+    paddingHorizontal: 32,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.05)',
     zIndex: 100,
   },
   navLeft: {
@@ -153,44 +154,57 @@ const styles = StyleSheet.create({
     flex: 2,
     flexDirection: 'row',
     justifyContent: 'center',
-    gap: 32,
+    alignSelf: 'stretch',
+    gap: 28,
   },
   navRight: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'flex-end',
-    gap: 16,
+    gap: 12,
   },
   logoText: {
-    fontSize: 22,
-    fontWeight: '900',
-    color: Colors.text,
-  },
-  logoAccent: {
+    fontSize: 24,
+    fontWeight: '700',
     color: Colors.primary,
   },
   navLink: {
-    paddingVertical: 8,
+    justifyContent: 'center',
+    paddingHorizontal: 2,
   },
   navLinkText: {
     color: Colors.gray,
-    fontSize: 14,
-    fontWeight: '600',
+    fontSize: 15,
+    fontWeight: '500',
   },
   navLinkActive: {
-    color: Colors.primary,
+    color: Colors.text,
+    fontWeight: '600',
+  },
+  navLinkBar: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: -1,
+    height: 2,
+    backgroundColor: Colors.primary,
   },
   iconButton: {
-    padding: 4,
+    width: 36,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 6,
   },
   profileBox: {
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: '#2A2E33',
+    marginLeft: 4,
+    backgroundColor: Colors.surface,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
+    borderColor: Colors.border,
   },
   profileAvatarSmall: {
     width: '100%',
@@ -212,8 +226,8 @@ const styles = StyleSheet.create({
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: Colors.danger,
-    borderWidth: 1,
-    borderColor: Colors.surface,
+    backgroundColor: Colors.primary,
+    borderWidth: 2,
+    borderColor: Colors.background,
   },
 });

@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, Modal, TouchableOpacity, TextInput, ScrollView, ActivityIndicator, Alert, Platform } from 'react-native';
+import { View, StyleSheet, Modal, TouchableOpacity, ScrollView, ActivityIndicator, Alert, Platform } from 'react-native';
+import { Text, TextInput } from '@/components/ui/AppText';
 import { Colors } from '@/constants/theme';
 import { Ionicons } from '@expo/vector-icons';
-import Animated, { FadeInDown } from 'react-native-reanimated';
+import Animated from 'react-native-reanimated';
 import { auth, db } from '@/firebaseConfig';
 import { collection, addDoc, serverTimestamp, doc, getDoc } from 'firebase/firestore';
 
@@ -112,8 +113,7 @@ export const ReportModal = ({ visible, onClose, reportedUserId }: ReportModalPro
         activeOpacity={1} 
         onPress={onClose}
       >
-        <Animated.View 
-          entering={FadeInDown.duration(300)}
+        <Animated.View
           style={styles.container}
         >
           <TouchableOpacity activeOpacity={1} style={styles.content}>

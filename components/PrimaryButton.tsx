@@ -1,5 +1,6 @@
 import React from 'react';
-import { Text, StyleSheet, ActivityIndicator } from 'react-native';
+import { StyleSheet, ActivityIndicator, type StyleProp, type ViewStyle } from 'react-native';
+import { Text } from '@/components/ui/AppText';
 import { Colors } from '@/constants/theme';
 import { AnimatedTouchable } from './AnimatedTouchable';
 
@@ -7,19 +8,26 @@ interface PrimaryButtonProps {
   title: string;
   onPress: () => void;
   loading?: boolean;
+  disabled?: boolean;
+  /** 'solid' for the main action, 'outline' for a quieter one. */
+  variant?: 'solid' | 'outline';
+  style?: StyleProp<ViewStyle>;
 }
 
-export const PrimaryButton = ({ title, onPress, loading }: PrimaryButtonProps) => {
+export const PrimaryButton = ({ title, onPress, loading, disabled, variant = 'solid', style }: PrimaryButtonProps) => {
+  const solid = variant === 'solid';
   return (
-    <AnimatedTouchable 
-      style={styles.button} 
-      onPress={onPress} 
-      disabled={loading}
+    <AnimatedTouchable
+      style={[styles.button, solid ? styles.solid : styles.outline, (disabled || loading) && styles.dimmed, style]}
+      onPress={onPress}
+      disabled={loading || disabled}
+      accessibilityRole="button"
+      accessibilityState={{ disabled: !!(loading || disabled), busy: !!loading }}
     >
       {loading ? (
-        <ActivityIndicator color={Colors.background} />
+        <ActivityIndicator color={solid ? Colors.background : Colors.primary} />
       ) : (
-        <Text style={styles.text}>{title}</Text>
+        <Text style={[styles.text, { color: solid ? Colors.background : Colors.primary }]}>{title}</Text>
       )}
     </AnimatedTouchable>
   );
@@ -27,17 +35,28 @@ export const PrimaryButton = ({ title, onPress, loading }: PrimaryButtonProps) =
 
 const styles = StyleSheet.create({
   button: {
-    backgroundColor: Colors.primary,
-    paddingVertical: 16,
-    borderRadius: 8,
+    minHeight: 50,
+    paddingHorizontal: 20,
+    borderRadius: 6,
     width: '100%',
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 20,
   },
+  solid: {
+    backgroundColor: Colors.primary,
+  },
+  outline: {
+    borderWidth: 1.5,
+    borderColor: Colors.primary,
+    backgroundColor: 'transparent',
+  },
+  dimmed: {
+    opacity: 0.6,
+  },
   text: {
-    color: Colors.background,
-    fontSize: 16,
+    fontSize: 17,
     fontWeight: '700',
+    letterSpacing: 0.2,
   },
 });

@@ -1,16 +1,14 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, ScrollView, TextInput, TouchableOpacity, Platform, useWindowDimensions, Pressable, ActivityIndicator, Image } from 'react-native';
+import { View, StyleSheet, ScrollView, TouchableOpacity, Platform, useWindowDimensions, Pressable, ActivityIndicator, Image } from 'react-native';
+import { Text, TextInput } from '@/components/ui/AppText';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors, getThemeMode, subscribeTheme } from '@/constants/theme';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { auth, db } from '@/firebaseConfig';
 import { collection, query, orderBy, onSnapshot, doc, getDoc, runTransaction, arrayUnion, arrayRemove } from 'firebase/firestore';
-import Animated, { FadeInDown } from 'react-native-reanimated';
+import Animated from 'react-native-reanimated';
 import { AnimatedTouchable } from '@/components/AnimatedTouchable';
-import SpotlightCard from '@/components/SpotlightCard';
-import ShinyText from '@/components/ShinyText';
-import TiltedCard from '@/components/TiltedCard';
 
 interface ForumPost {
   id: string;
@@ -193,14 +191,7 @@ export default function ForumScreen() {
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.header}>
-            <ShinyText
-              text="Topluluk Forumu"
-              style={styles.title}
-              speed={3}
-              delay={1.5}
-              color="#ECE8E1"
-              shineColor="#00FF87"
-            />
+            <Text style={styles.title}>Topluluk Forumu</Text>
             <Text style={styles.subtitle}>Fikirlerinizi paylaşın, taktik alışverişinde bulunun.</Text>
           </View>
 
@@ -300,10 +291,10 @@ export default function ForumScreen() {
 
                       {post.base64Image ? (
                         <View style={styles.postCardImageContainer}>
-                           <TiltedCard 
-                            imageSrc={`data:image/jpeg;base64,${post.base64Image}`} 
-                            containerHeight={180}
-                            containerWidth="100%"
+                          <Image
+                            source={{ uri: `data:image/jpeg;base64,${post.base64Image}` }}
+                            style={{ width: '100%', height: 180, borderRadius: 6 }}
+                            resizeMode="cover"
                           />
                         </View>
                       ) : null}
@@ -337,21 +328,8 @@ export default function ForumScreen() {
                   return (
                     <Animated.View
                       key={post.id}
-                      entering={FadeInDown.duration(400).delay(Math.min(index * 80, 600))}
                     >
-                      {Platform.OS === 'web' ? (
-                        <SpotlightCard style={[styles.postCard, { padding: 0 }] as any}>
-                          <Pressable 
-                            style={{ padding: 16, width: '100%', backgroundColor: 'transparent' }}
-                            onPress={() => router.push({
-                              pathname: '/forum-detail',
-                              params: { postId: post.id }
-                            })}
-                          >
-                            {cardContent}
-                          </Pressable>
-                        </SpotlightCard>
-                      ) : (
+                      {(
                         <Pressable 
                           style={styles.postCard}
                           onPress={() => router.push({
@@ -375,7 +353,7 @@ export default function ForumScreen() {
           style={[styles.fab, isWeb && styles.webFab]} 
           onPress={() => router.push('/forum-create')}
         >
-          <Ionicons name="add" size={22} color="#0F1923" />
+          <Ionicons name="add" size={22} color="#121A22" />
           <Text style={styles.fabText}>Yeni Konu Aç</Text>
         </AnimatedTouchable>
       </View>

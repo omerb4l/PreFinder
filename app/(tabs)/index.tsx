@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, Platform, useWindowDimensions, ActivityIndicator, Modal, ScrollView, Alert } from 'react-native';
+import { View, StyleSheet, FlatList, TouchableOpacity, Platform, useWindowDimensions, ActivityIndicator, Modal, ScrollView, Alert } from 'react-native';
+import { Text } from '@/components/ui/AppText';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors, getThemeMode, subscribeTheme } from '@/constants/theme';
 import { LobbyCard } from '@/components/LobbyCard';
@@ -9,7 +10,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { RankType } from '@/constants/ranks';
 import { auth, db } from '@/firebaseConfig';
 import { collection, query, where, onSnapshot } from 'firebase/firestore';
-import ShinyText from '@/components/ShinyText';
 
 interface Lobby {
   id: string;
@@ -47,8 +47,7 @@ const RANK_WEIGHTS: Record<string, number> = {
 export default function DashboardScreen() {
   const { width } = useWindowDimensions();
   const isWeb = Platform.OS === 'web' && width >= 768;
-  const isMobile = width < 768;
-
+  
   const [now, setNow] = useState(Date.now());
   const [themeMode, setThemeMode] = useState(getThemeMode());
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -151,23 +150,21 @@ export default function DashboardScreen() {
 
   const renderEmpty = () => (
     <View style={styles.emptyContainer}>
-      <Ionicons name="search-outline" size={48} color={Colors.gray} />
-      <Text style={styles.emptyTitle}>Aktif lobi bulunamadı</Text>
-      <Text style={styles.emptySubtitle}>Filtreleri değiştirmeyi veya yeni lobi oluşturmayı dene!</Text>
+      <Text style={styles.emptyTitle}>Bu filtrelere uyan lobi yok</Text>
+      <Text style={styles.emptySubtitle}>Filtreleri genişlet ya da kendi lobini kur.</Text>
     </View>
   );
 
-  const renderLobby = ({ item, index }: { item: Lobby; index: number }) => (
+  const renderLobby = ({ item }: { item: Lobby }) => (
     <LobbyCard
       lobbyId={item.id}
       creatorId={item.creatorId}
       gameMode={item.gameMode}
-      missingPlayers={`+${item.missingPlayers} Kişi`}
-      roleInfo={item.roles.join(', ')}
+      missingPlayers={item.missingPlayers}
+      roles={item.roles}
       minRank={item.minRank}
       maxRank={item.maxRank}
       description={item.description}
-      index={index}
       createdAt={item.createdAt}
     />
   );
@@ -190,14 +187,18 @@ export default function DashboardScreen() {
             ListHeaderComponent={
               <View style={styles.listHeader}>
                 {isWeb && (
-                  <ShinyText
-                    text="Aktif Lobiler"
-                    style={styles.pageTitle}
-                    speed={3}
-                    delay={1.5}
-                    color="#ECE8E1"
-                    shineColor="#00FF87"
-                  />
+                  <View style={styles.titleRow}>
+                    <View>
+                      <Text style={styles.pageTitle}>Lobiler</Text>
+                      <Text style={styles.pageMeta}>
+                        {filteredLobbies.length === 0 ? 'Şu an açık lobi yok' : `${filteredLobbies.length} açık lobi, son 3 saatte kuruldu`}
+                      </Text>
+                    </View>
+                    <AnimatedTouchable style={styles.createButton} onPress={handleOpenCreateModal}>
+                      <Ionicons name="add" size={20} color={Colors.background} />
+                      <Text style={styles.createButtonText}>Lobi kur</Text>
+                    </AnimatedTouchable>
+                  </View>
                 )}
                 {activeFilterModal !== null && (
                   <TouchableOpacity
@@ -273,6 +274,15 @@ export default function DashboardScreen() {
                     )}
                   </View>
                 </View>
+                {isWeb && filteredLobbies.length > 0 && (
+                  <View style={styles.columnHeader}>
+                    <Text style={[styles.columnLabel, { flex: 2.2 }]}>Lider</Text>
+                    <Text style={[styles.columnLabel, { flex: 1.3 }]}>Mod</Text>
+                    <Text style={[styles.columnLabel, { flex: 2.4 }]}>Rütbe aralığı</Text>
+                    <Text style={[styles.columnLabel, { flex: 1.6 }]}>Aranan</Text>
+                    <Text style={[styles.columnLabel, { width: 168, textAlign: 'right' }]}>Kalan süre</Text>
+                  </View>
+                )}
               </View>
             }
             contentContainerStyle={[
@@ -282,16 +292,6 @@ export default function DashboardScreen() {
             ]}
             showsVerticalScrollIndicator={false}
           />
-        )}
-
-        {/* Floating Action Button — Desktop only */}
-        {!isMobile && (
-          <AnimatedTouchable
-            style={styles.fab}
-            onPress={handleOpenCreateModal}
-          >
-            <Text style={styles.fabText}>+ LOBİ OLUŞTUR</Text>
-          </AnimatedTouchable>
         )}
 
         <CreateLobbyModal isVisible={isModalOpen} onClose={() => setIsModalOpen(false)} />
@@ -326,7 +326,10 @@ const styles = StyleSheet.create({
     paddingBottom: 20,
   },
   webContentPadding: {
-    paddingHorizontal: '15%',
+    width: '100%',
+    maxWidth: 1180,
+    alignSelf: 'center',
+    paddingHorizontal: 32,
     paddingTop: 40,
   },
   emptyFlex: {
@@ -348,51 +351,72 @@ const styles = StyleSheet.create({
     color: Colors.gray,
     fontSize: 14,
   },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+    marginBottom: 24,
+  },
   pageTitle: {
     color: Colors.text,
-    fontSize: 28,
-    fontWeight: '800',
-    marginBottom: 24,
+    fontSize: 40,
+    fontWeight: '700',
+    lineHeight: 44,
+  },
+  pageMeta: {
+    color: Colors.gray,
+    fontSize: 14,
+    marginTop: 4,
+  },
+  createButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: Colors.primary,
+    paddingLeft: 16,
+    paddingRight: 20,
+    height: 44,
+    borderRadius: 6,
+  },
+  createButtonText: {
+    color: Colors.background,
+    fontSize: 16,
+    fontWeight: '700',
   },
   filtersRow: {
     flexDirection: 'row',
-    gap: 12,
+    gap: 8,
     marginBottom: 16,
   },
   filterButton: {
     backgroundColor: Colors.surface,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    paddingHorizontal: 14,
+    height: 38,
+    borderRadius: 6,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
   },
   filterButtonText: {
     color: Colors.text,
+    fontSize: 14,
+    fontWeight: '500',
+  },
+  columnHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 16,
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.border,
+  },
+  columnLabel: {
+    color: Colors.gray,
     fontSize: 13,
-    fontWeight: '600',
-  },
-  fab: {
-    position: 'absolute',
-    bottom: 40,
-    alignSelf: 'center',
-    backgroundColor: Colors.primary,
-    paddingHorizontal: 40,
-    paddingVertical: 15,
-    borderRadius: 30,
-    shadowColor: Colors.primary,
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.4,
-    shadowRadius: 20,
-    elevation: 8,
-    zIndex: 100,
-  },
-  fabText: {
-    color: '#0F1923',
-    fontSize: 15,
-    fontWeight: '800',
-    letterSpacing: 0.5,
+    fontWeight: '500',
   },
   // Dropdown Styles
   dropdownMenu: {
@@ -402,9 +426,9 @@ const styles = StyleSheet.create({
     width: 220,
     maxHeight: 250,
     backgroundColor: Colors.surface,
-    borderRadius: 8,
+    borderRadius: 6,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderColor: Colors.border,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.25,
@@ -423,16 +447,16 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   dropdownItemSelected: {
-    backgroundColor: 'rgba(0, 255, 135, 0.05)',
+    backgroundColor: 'rgba(255, 70, 85, 0.05)',
   },
   dropdownItemText: {
-    color: Colors.gray,
-    fontSize: 13,
-    fontWeight: '600',
+    color: Colors.text,
+    fontSize: 14,
+    fontWeight: '500',
   },
   dropdownItemTextSelected: {
     color: Colors.primary,
-    fontWeight: '700',
+    fontWeight: '600',
   },
   filterButtonActive: {
     borderColor: Colors.primary,

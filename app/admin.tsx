@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'expo-router';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, Image, ScrollView, ActivityIndicator, Alert, Platform, Modal } from 'react-native';
+import { View, StyleSheet, FlatList, TouchableOpacity, Image, ScrollView, ActivityIndicator, Alert, Platform, Modal } from 'react-native';
+import { Text } from '@/components/ui/AppText';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 import { Colors } from '@/constants/theme';
@@ -451,7 +452,7 @@ if (!isAdmin) {
                   style={[styles.actionBtn, styles.approveBtn]}
                   onPress={() => handleApproveVerification(item.id, item.rankSubmitted || item.rank || 'platinum')}
                 >
-                  <Ionicons name="checkmark-circle-outline" size={16} color="#0F1923" />
+                  <Ionicons name="checkmark-circle-outline" size={16} color="#121A22" />
                   <Text style={styles.approveBtnText}>Onayla</Text>
                 </TouchableOpacity>
 
@@ -613,7 +614,7 @@ const styles = StyleSheet.create({
     height: 300,
     marginTop: 10,
     borderRadius: 8,
-    backgroundColor: '#0F1923',
+    backgroundColor: '#121A22',
   },
   actions: {
     gap: 12,
@@ -664,7 +665,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     padding: 20,
-    backgroundColor: '#0F1923',
+    backgroundColor: '#121A22',
   },
   webVideoBtnText: {
     color: Colors.text,
@@ -754,7 +755,7 @@ const styles = StyleSheet.create({
   verificationThumbnail: {
     width: 80,
     height: 80,
-    backgroundColor: '#0F1923',
+    backgroundColor: '#121A22',
     borderRadius: 6,
   },
   thumbnailBadge: {
@@ -791,12 +792,12 @@ const styles = StyleSheet.create({
     borderRadius: 6,
   },
   approveBtn: {
-    backgroundColor: Colors.primary,
+    backgroundColor: Colors.success,
   },
   approveBtnText: {
-    color: '#0F1923',
+    color: Colors.background,
     fontSize: 13,
-    fontWeight: '800',
+    fontWeight: '700',
   },
   rejectBtn: {
     backgroundColor: 'rgba(255, 70, 85, 0.1)',

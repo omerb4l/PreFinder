@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, KeyboardAvoidingView, Platform, Alert } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, ScrollView, KeyboardAvoidingView, Platform, Alert } from 'react-native';
+import { Text } from '@/components/ui/AppText';
 import { Colors } from '@/constants/theme';
 import { AuthCard } from '@/components/AuthCard';
 import { CustomTextInput } from '@/components/CustomTextInput';
@@ -71,7 +72,7 @@ export default function ForgotPasswordScreen() {
         <ScrollView contentContainerStyle={{ flexGrow: 1 }} bounces={false}>
           <AuthCard>
             <View style={styles.header}>
-              <Text style={styles.title}>Şifremi Unuttum</Text>
+              <Text style={styles.title}>Şifreni sıfırla</Text>
               <Text style={styles.subtitle}>
                 Hesabınızın e-posta adresini girin, size şifrenizi sıfırlamanız için bir bağlantı gönderelim.
               </Text>
@@ -128,8 +129,8 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   title: {
-    fontSize: 32,
-    fontWeight: '800',
+    fontSize: 34,
+    fontWeight: '700',
     color: Colors.text,
     marginBottom: 8,
   },
@@ -155,7 +156,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   successBox: {
-    backgroundColor: 'rgba(0, 255, 135, 0.1)',
+    backgroundColor: 'rgba(255, 70, 85, 0.1)',
     borderWidth: 1,
     borderColor: Colors.primary,
     borderRadius: 8,

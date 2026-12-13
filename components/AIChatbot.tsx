@@ -1,22 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { 
-  View, 
-  Text, 
-  StyleSheet, 
-  TouchableOpacity, 
-  TextInput, 
-  ScrollView, 
-  KeyboardAvoidingView, 
-  Platform, 
-  useWindowDimensions, 
-  ActivityIndicator, 
-  Modal
-} from 'react-native';
+import { View, StyleSheet, TouchableOpacity, ScrollView, KeyboardAvoidingView, Platform, useWindowDimensions, ActivityIndicator, Modal } from 'react-native';
+import { Text, TextInput } from '@/components/ui/AppText';
 import { Colors, getThemeMode, subscribeTheme } from '@/constants/theme';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { sendMessageToGemini, ChatMessage } from '@/services/geminiService';
-import Animated, { FadeInDown } from 'react-native-reanimated';
+import Animated from 'react-native-reanimated';
 
 const QUICK_TAGS = [
   { label: 'Nasıl Lobi Kurulur?', query: 'PreFinder uygulamasında nasıl yeni bir lobi kurabilirim? Adım adım anlatır mısın?' },
@@ -319,7 +308,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surface,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: 'rgba(0, 255, 135, 0.2)',
+    borderColor: 'rgba(255, 70, 85, 0.2)',
     overflow: 'hidden',
     height: 450,
     shadowColor: '#000',
@@ -399,9 +388,9 @@ const styles = StyleSheet.create({
     width: 20,
     height: 20,
     borderRadius: 10,
-    backgroundColor: 'rgba(0, 255, 135, 0.05)',
+    backgroundColor: 'rgba(255, 70, 85, 0.05)',
     borderWidth: 0.5,
-    borderColor: 'rgba(0, 255, 135, 0.15)',
+    borderColor: 'rgba(255, 70, 85, 0.15)',
     justifyContent: 'center',
     alignItems: 'center',
     marginTop: 2,

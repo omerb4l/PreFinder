@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, KeyboardAvoidingView, Platform, Alert } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, ScrollView, KeyboardAvoidingView, Platform, Alert } from 'react-native';
+import { Text } from '@/components/ui/AppText';
 import { Colors } from '@/constants/theme';
 import { AuthCard } from '@/components/AuthCard';
 import { CustomTextInput } from '@/components/CustomTextInput';
@@ -106,7 +107,7 @@ export default function RegisterScreen() {
       <ScrollView contentContainerStyle={{ flexGrow: 1 }} bounces={false}>
         <AuthCard>
           <View style={styles.header}>
-            <Text style={styles.title}>Kayıt Ol</Text>
+            <Text style={styles.title}>Hesap oluştur</Text>
           </View>
 
           <View style={styles.form}>
@@ -184,8 +185,8 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   title: {
-    fontSize: 32,
-    fontWeight: '800',
+    fontSize: 34,
+    fontWeight: '700',
     color: Colors.text,
   },
   form: {

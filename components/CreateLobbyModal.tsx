@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, Modal, TouchableOpacity, TextInput, ScrollView, Image, Alert, Platform } from 'react-native';
+import { View, StyleSheet, Modal, TouchableOpacity, ScrollView, Image, Alert, Platform } from 'react-native';
+import { Text, TextInput } from '@/components/ui/AppText';
 import { Colors } from '@/constants/theme';
 import { Ionicons } from '@expo/vector-icons';
-import Animated, { FadeInDown } from 'react-native-reanimated';
+import Animated from 'react-native-reanimated';
 import { PrimaryButton } from './PrimaryButton';
 import { VALORANT_RANKS, RankType } from '@/constants/ranks';
 import { auth, db } from '@/firebaseConfig';
@@ -151,8 +152,7 @@ export const CreateLobbyModal = ({ isVisible, onClose }: CreateLobbyModalProps) 
         }}
       >
         {/* Main card — stops tap propagation */}
-        <Animated.View 
-          entering={FadeInDown.duration(300)}
+        <Animated.View
           style={styles.animatedWrapper}
         >
           <TouchableOpacity activeOpacity={1} style={styles.container}>
@@ -445,7 +445,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surface,
   },
   lobbyRankOptionSelected: {
-    backgroundColor: 'rgba(0, 255, 135, 0.05)',
+    backgroundColor: 'rgba(255, 70, 85, 0.05)',
   },
   lobbyRankOptionDisabled: {
     opacity: 0.3,

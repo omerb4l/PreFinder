@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, TextInput, TouchableOpacity, ScrollView, Image, ActivityIndicator, Alert, Platform, useWindowDimensions } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, ScrollView, Image, ActivityIndicator, Alert, Platform, useWindowDimensions } from 'react-native';
+import { Text, TextInput } from '@/components/ui/AppText';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors } from '@/constants/theme';
 import { Ionicons } from '@expo/vector-icons';
@@ -217,7 +218,7 @@ export default function CreatePostScreen() {
           disabled={loading}
         >
           {loading ? (
-            <ActivityIndicator size="small" color="#0F1923" />
+            <ActivityIndicator size="small" color="#121A22" />
           ) : (
             <Text style={styles.submitBtnText}>Paylaş</Text>
           )}
@@ -307,7 +308,7 @@ const styles = StyleSheet.create({
     color: Colors.background,
   },
   imagePickerBtn: {
-    backgroundColor: 'rgba(0, 255, 135, 0.05)',
+    backgroundColor: 'rgba(255, 70, 85, 0.05)',
     borderWidth: 1,
     borderStyle: 'dashed',
     borderColor: Colors.primary,

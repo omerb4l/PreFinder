@@ -1,17 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { 
-  View, 
-  Text, 
-  StyleSheet, 
-  TouchableOpacity, 
-  TextInput, 
-  ScrollView, 
-  KeyboardAvoidingView, 
-  Platform, 
-  useWindowDimensions, 
-  ActivityIndicator, 
-  Image 
-} from 'react-native';
+import { View, StyleSheet, TouchableOpacity, ScrollView, KeyboardAvoidingView, Platform, useWindowDimensions, ActivityIndicator, Image } from 'react-native';
+import { Text, TextInput } from '@/components/ui/AppText';
 import { Colors } from '@/constants/theme';
 import { Ionicons } from '@expo/vector-icons';
 import { auth, db } from '@/firebaseConfig';
@@ -499,7 +488,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surface,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: 'rgba(0, 255, 135, 0.2)',
+    borderColor: 'rgba(255, 70, 85, 0.2)',
     overflow: 'hidden',
     height: 400,
     shadowColor: '#000',

@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useMemo } from 'react';
 
 const VERIFY_PROMPT_DELAY_MS = 2 * 60 * 1000;
-import { View, Text, StyleSheet, useWindowDimensions, Platform, ActivityIndicator, Alert } from 'react-native';
+import { View, StyleSheet, useWindowDimensions, Platform, ActivityIndicator, Alert } from 'react-native';
+import { Text } from '@/components/ui/AppText';
 import { Colors } from '@/constants/theme';
 import { Ionicons } from '@expo/vector-icons';
 import { auth, db } from '@/firebaseConfig';
@@ -200,10 +201,10 @@ const styles = StyleSheet.create({
     width: 280,
   },
   container: {
-    backgroundColor: '#1F2326',
+    backgroundColor: '#1A242E',
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: 'rgba(0, 255, 135, 0.15)',
+    borderColor: 'rgba(255, 70, 85, 0.15)',
     padding: 16,
   },
   header: {
@@ -244,7 +245,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   yesBtn: {
-    backgroundColor: Colors.primary,
+    backgroundColor: Colors.success,
   },
   yesBtnText: {
     color: Colors.background,

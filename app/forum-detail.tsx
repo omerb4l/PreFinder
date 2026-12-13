@@ -1,12 +1,12 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, TextInput, TouchableOpacity, FlatList, Image, ActivityIndicator, KeyboardAvoidingView, Platform, useWindowDimensions, Alert } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, FlatList, Image, ActivityIndicator, KeyboardAvoidingView, Platform, useWindowDimensions, Alert } from 'react-native';
+import { Text, TextInput } from '@/components/ui/AppText';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors } from '@/constants/theme';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { auth, db } from '@/firebaseConfig';
 import { doc, onSnapshot, collection, query, where, addDoc, serverTimestamp, runTransaction, getDoc, arrayUnion, arrayRemove } from 'firebase/firestore';
-import TiltedCard from '@/components/TiltedCard';
 
 interface ForumPost {
   id: string;
@@ -393,11 +393,10 @@ export default function PostDetailScreen() {
                   styles.postImageContainer,
                   imageAspectRatio ? { height: undefined, aspectRatio: imageAspectRatio } : null
                 ]}>
-                  <TiltedCard 
-                    imageSrc={`data:image/jpeg;base64,${post.base64Image}`} 
-                    containerHeight={imageAspectRatio ? undefined : 250}
-                    containerWidth="100%"
-                    aspectRatio={imageAspectRatio}
+                  <Image
+                    source={{ uri: `data:image/jpeg;base64,${post.base64Image}` }}
+                    style={{ width: '100%', height: '100%', borderRadius: 6 }}
+                    resizeMode="contain"
                   />
                 </View>
               )}

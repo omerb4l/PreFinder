@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { View, Text, StyleSheet, ScrollView, Image, TouchableOpacity, TextInput, ActivityIndicator, Platform, useWindowDimensions, RefreshControl, Alert } from 'react-native';
+import { View, StyleSheet, ScrollView, Image, TouchableOpacity, ActivityIndicator, Platform, useWindowDimensions, RefreshControl, Alert } from 'react-native';
+import { Text, TextInput } from '@/components/ui/AppText';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Colors } from '@/constants/theme';
@@ -7,7 +8,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { auth, db } from '@/firebaseConfig';
 import { rateTeammate } from '@/services/matchService';
 import { collection, query, where, getDocs, doc, getDoc, updateDoc, addDoc, serverTimestamp } from 'firebase/firestore';
-import Animated, { FadeInDown } from 'react-native-reanimated';
+import Animated from 'react-native-reanimated';
 
 interface MatchHistoryItem {
   id: string;
@@ -250,7 +251,6 @@ export default function PreviousPlayersScreen() {
               return (
                 <Animated.View
                   key={item.id}
-                  entering={FadeInDown.duration(400).delay(Math.min(index * 80, 600))}
                 >
                   <View style={styles.matchCard}>
                   
@@ -324,10 +324,10 @@ export default function PreviousPlayersScreen() {
                         disabled={state.submitting}
                       >
                         {state.submitting ? (
-                          <ActivityIndicator size="small" color="#0F1923" />
+                          <ActivityIndicator size="small" color="#121A22" />
                         ) : (
                           <>
-                            <Ionicons name="shield-checkmark" size={16} color="#0F1923" />
+                            <Ionicons name="shield-checkmark" size={16} color="#121A22" />
                             <Text style={styles.submitBtnText}>Değerlendir ve Raporla</Text>
                           </>
                         )}
@@ -420,7 +420,7 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: '#0F1923',
+    backgroundColor: '#121A22',
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 1,
@@ -484,7 +484,7 @@ const styles = StyleSheet.create({
     padding: 4,
   },
   textInput: {
-    backgroundColor: '#0F1923',
+    backgroundColor: '#121A22',
     color: Colors.text,
     paddingHorizontal: 12,
     paddingVertical: 10,
@@ -509,7 +509,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.danger,
   },
   submitBtnText: {
-    color: '#0F1923',
+    color: '#121A22',
     fontSize: 13,
     fontWeight: '900',
   },

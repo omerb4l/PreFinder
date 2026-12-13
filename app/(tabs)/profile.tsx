@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, Image, Platform, useWindowDimensions, ActivityIndicator, TouchableOpacity, TextInput, Alert } from 'react-native';
+import { View, StyleSheet, ScrollView, Image, Platform, useWindowDimensions, ActivityIndicator, TouchableOpacity, Alert } from 'react-native';
+import { Text, TextInput } from '@/components/ui/AppText';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Colors, getThemeMode, subscribeTheme } from '@/constants/theme';
@@ -11,7 +12,7 @@ import { signOut } from 'firebase/auth';
 import { doc, onSnapshot, collection, query, where, getDocs, getDoc, updateDoc, addDoc, serverTimestamp } from 'firebase/firestore';
 import { EditProfileModal } from '@/components/EditProfileModal';
 import { PrimaryButton } from '@/components/PrimaryButton';
-import Animated, { FadeInDown } from 'react-native-reanimated';
+import Animated from 'react-native-reanimated';
 import { AnimatedTouchable } from '@/components/AnimatedTouchable';
 
 interface ReviewItem {
@@ -450,7 +451,7 @@ export default function ProfileScreen() {
   };
 
   const getRankColor = (rank: string) => {
-    if (!rank) return '#00FF87';
+    if (!rank) return Colors.primary;
     const r = rank.toLowerCase();
     if (r.includes('iron') || r.includes('demir')) return '#7d7d7d';
     if (r.includes('bronze') || r.includes('bronz')) return '#A47046';
@@ -461,7 +462,7 @@ export default function ProfileScreen() {
     if (r.includes('ascendant') || r.includes('yücelik')) return '#149E69';
     if (r.includes('immortal') || r.includes('ölümsüz')) return '#B73D54';
     if (r.includes('radiant') || r.includes('radyant')) return '#FFAA00';
-    return '#00FF87';
+    return Colors.primary;
   };
 
   if (loading) {
@@ -541,7 +542,7 @@ export default function ProfileScreen() {
                 )}
               </View>
               {/* Online/Active indicator dot */}
-              <View style={[styles.onlineDot, { backgroundColor: '#00FF87' }]} />
+              <View style={[styles.onlineDot, { backgroundColor: Colors.primary }]} />
             </View>
 
             {/* Info Container */}
@@ -566,7 +567,7 @@ export default function ProfileScreen() {
                 {/* Verified Rank Badge */}
                 {userData.verificationStatus === 'verified' && (
                   <View style={styles.verifiedBadge}>
-                    <Ionicons name="shield-checkmark" size={14} color="#00FF87" style={{ marginRight: 2 }} />
+                    <Ionicons name="shield-checkmark" size={14} color={Colors.success} style={{ marginRight: 2 }} />
                     <Text style={styles.verifiedBadgeText}>Doğrulandı</Text>
                   </View>
                 )}
@@ -705,8 +706,8 @@ export default function ProfileScreen() {
                       </View>
                     ) : userData.verificationStatus === 'verified' ? (
                       <View style={styles.verifiedBadgeDetail}>
-                        <Ionicons name="checkmark-circle" size={14} color="#00FF87" style={{ marginRight: 4 }} />
-                        <Text style={styles.verifiedText}>Rütbeniz Doğrulandı</Text>
+                        <Ionicons name="checkmark-circle" size={14} color={Colors.success} style={{ marginRight: 4 }} />
+                        <Text style={styles.verifiedText}>Rütbeniz doğrulandı</Text>
                       </View>
                     ) : userData.verificationStatus === 'rejected' ? (
                       <View style={[styles.pendingBadge, { backgroundColor: 'rgba(255, 70, 85, 0.1)', borderColor: 'rgba(255, 70, 85, 0.2)' }]}>
@@ -769,7 +770,6 @@ export default function ProfileScreen() {
                     return (
                       <Animated.View
                         key={item.id}
-                        entering={FadeInDown.duration(400).delay(Math.min(index * 80, 600))}
                       >
                         <View style={styles.reviewCard}>
                           <View style={styles.reviewHeader}>
@@ -824,7 +824,6 @@ export default function ProfileScreen() {
                     return (
                       <Animated.View
                         key={post.id}
-                        entering={FadeInDown.duration(400).delay(Math.min(index * 80, 600))}
                       >
                         <AnimatedTouchable 
                           style={styles.postCardSmall}
@@ -882,7 +881,6 @@ export default function ProfileScreen() {
                     return (
                       <Animated.View
                         key={comment.id}
-                        entering={FadeInDown.duration(400).delay(Math.min(index * 80, 600))}
                       >
                         <AnimatedTouchable 
                           style={styles.commentCardSmall}
@@ -934,7 +932,6 @@ export default function ProfileScreen() {
                 return (
                   <Animated.View
                     key={item.id}
-                    entering={FadeInDown.duration(400).delay(Math.min(index * 80, 600))}
                   >
                     <View style={styles.matchCard}>
                       <View style={styles.matchCardHeader}>
@@ -1002,10 +999,10 @@ export default function ProfileScreen() {
                             disabled={state.submitting}
                           >
                             {state.submitting ? (
-                              <ActivityIndicator size="small" color="#0F1923" />
+                              <ActivityIndicator size="small" color="#121A22" />
                             ) : (
                               <>
-                                <Ionicons name="shield-checkmark" size={14} color="#0F1923" />
+                                <Ionicons name="shield-checkmark" size={14} color="#121A22" />
                                 <Text style={styles.ratingSubmitBtnText}>Değerlendir ve Gönder</Text>
                               </>
                             )}
@@ -1075,8 +1072,8 @@ const styles = StyleSheet.create({
     padding: 24,
     marginBottom: 24,
     borderWidth: 1,
-    borderColor: 'rgba(0, 255, 135, 0.12)',
-    shadowColor: '#00FF87',
+    borderColor: 'rgba(255, 70, 85, 0.12)',
+    shadowColor: Colors.primary,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.08,
     shadowRadius: 16,
@@ -1090,7 +1087,7 @@ const styles = StyleSheet.create({
     width: 88,
     height: 88,
     borderRadius: 44,
-    backgroundColor: '#0F1923',
+    backgroundColor: '#121A22',
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 2,
@@ -1162,15 +1159,15 @@ const styles = StyleSheet.create({
   verifiedBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(0, 255, 135, 0.08)',
+    backgroundColor: 'rgba(79, 209, 165, 0.10)',
     borderWidth: 1,
-    borderColor: 'rgba(0, 255, 135, 0.2)',
+    borderColor: 'rgba(79, 209, 165, 0.3)',
     borderRadius: 6,
     paddingVertical: 4,
     paddingHorizontal: 8,
   },
   verifiedBadgeText: {
-    color: '#00FF87',
+    color: Colors.success,
     fontSize: 12,
     fontWeight: '700',
   },
@@ -1194,7 +1191,7 @@ const styles = StyleSheet.create({
     borderRadius: 20,
   },
   headerTabButtonActive: {
-    backgroundColor: '#00FF87',
+    backgroundColor: Colors.primary,
   },
   headerTabButtonText: {
     color: 'rgba(255,255,255,0.6)',
@@ -1202,7 +1199,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
   headerTabButtonTextActive: {
-    color: '#0F1923',
+    color: '#121A22',
     fontWeight: '800',
   },
   modularCardsRow: {
@@ -1249,7 +1246,7 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255,255,255,0.04)',
   },
   statDataNumber: {
-    color: '#00FF87',
+    color: Colors.primary,
     fontSize: 24,
     fontWeight: '900',
   },
@@ -1292,12 +1289,12 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   agentBadgeDetail: {
-    backgroundColor: 'rgba(0, 255, 135, 0.08)',
+    backgroundColor: 'rgba(255, 70, 85, 0.08)',
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 6,
     borderWidth: 1,
-    borderColor: 'rgba(0, 255, 135, 0.15)',
+    borderColor: 'rgba(255, 70, 85, 0.15)',
   },
   agentBadgeTextDetail: {
     color: Colors.primary,
@@ -1326,15 +1323,15 @@ const styles = StyleSheet.create({
   verifiedBadgeDetail: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(0, 255, 135, 0.08)',
+    backgroundColor: 'rgba(79, 209, 165, 0.10)',
     paddingVertical: 6,
     paddingHorizontal: 12,
     borderRadius: 6,
     borderWidth: 1,
-    borderColor: 'rgba(0, 255, 135, 0.15)',
+    borderColor: 'rgba(79, 209, 165, 0.3)',
   },
   verifiedText: {
-    color: '#00FF87',
+    color: Colors.success,
     fontSize: 12,
     fontWeight: '700',
   },
@@ -1492,12 +1489,12 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   categoryLabel: {
-    backgroundColor: 'rgba(0, 255, 135, 0.08)',
+    backgroundColor: 'rgba(255, 70, 85, 0.08)',
     paddingVertical: 3,
     paddingHorizontal: 8,
     borderRadius: 4,
     borderWidth: 1,
-    borderColor: 'rgba(0, 255, 135, 0.15)',
+    borderColor: 'rgba(255, 70, 85, 0.15)',
   },
   categoryLabelText: {
     color: Colors.primary,
@@ -1566,7 +1563,7 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: '#0F1923',
+    backgroundColor: '#121A22',
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 1,
@@ -1630,7 +1627,7 @@ const styles = StyleSheet.create({
     padding: 2,
   },
   ratingTextInput: {
-    backgroundColor: '#0F1923',
+    backgroundColor: '#121A22',
     color: Colors.text,
     paddingHorizontal: 12,
     paddingVertical: 8,
@@ -1655,7 +1652,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.danger,
   },
   ratingSubmitBtnText: {
-    color: '#0F1923',
+    color: '#121A22',
     fontSize: 12,
     fontWeight: '900',
   },

@@ -48,7 +48,7 @@ export default function Index() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#0F1923', // matching Valorant theme background
+    backgroundColor: '#121A22', // matching Valorant theme background
     justifyContent: 'center',
     alignItems: 'center',
   },

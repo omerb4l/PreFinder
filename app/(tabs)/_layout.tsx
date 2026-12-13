@@ -1,6 +1,7 @@
 import { Tabs } from 'expo-router';
 import React, { useState, useEffect } from 'react';
-import { View, StyleSheet, Platform, useWindowDimensions, Text, TouchableOpacity } from 'react-native';
+import { View, StyleSheet, Platform, useWindowDimensions, TouchableOpacity } from 'react-native';
+import { Text } from '@/components/ui/AppText';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, getThemeMode, subscribeTheme, toggleTheme } from '@/constants/theme';
@@ -66,11 +67,9 @@ export default function TabLayout() {
 
   // Mobile Header Component
   const MobileHeader = () => (
-    <SafeAreaView style={[styles.mobileHeaderWrapper, { backgroundColor: Colors.surface, borderBottomColor: Colors.surface === '#F5F2EC' ? 'rgba(0,0,0,0.05)' : 'rgba(255,255,255,0.05)' }]} edges={['top', 'left', 'right']}>
+    <SafeAreaView style={[styles.mobileHeaderWrapper, { backgroundColor: Colors.background, borderBottomColor: Colors.border }]} edges={['top', 'left', 'right']}>
       <View style={styles.mobileHeader}>
-        <Text style={styles.logoText}>
-          Pre<Text style={styles.logoAccent}>Finder</Text>
-        </Text>
+        <Text style={styles.logoText}>PreFinder</Text>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
           <TouchableOpacity 
             onPress={() => setIsAIChatbotOpen(true)}
@@ -114,7 +113,7 @@ export default function TabLayout() {
           tabBarStyle: {
             backgroundColor: Colors.background,
             borderTopWidth: 1,
-            borderTopColor: Colors.surface,
+            borderTopColor: Colors.border,
             height: Platform.OS === 'ios' ? 88 : 65,
             paddingBottom: Platform.OS === 'ios' ? 30 : 10,
             display: isMobile ? 'flex' : 'none',
@@ -124,7 +123,7 @@ export default function TabLayout() {
         <Tabs.Screen
           name="index"
           options={{
-            title: 'Ana Sayfa',
+            title: 'Lobiler',
             tabBarIcon: ({ color }) => <Ionicons size={24} name="home" color={color} />,
           }}
         />
@@ -141,7 +140,7 @@ export default function TabLayout() {
             title: 'Lobi Kur',
             tabBarIcon: () => (
               <View style={styles.createTabButton}>
-                <Ionicons size={24} name="add" color="#0F1923" />
+                <Ionicons size={24} name="add" color={Colors.background} />
               </View>
             ),
             tabBarLabel: () => null,
@@ -156,7 +155,7 @@ export default function TabLayout() {
         <Tabs.Screen
           name="report"
           options={{
-            title: 'Rapor Et',
+            title: 'Şikayet',
             tabBarIcon: ({ color }) => <Ionicons size={24} name="flag-outline" color={color} />,
           }}
         />
@@ -209,9 +208,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
   },
   logoText: {
-    fontSize: 20,
-    fontWeight: '900',
-    color: Colors.text,
+    fontSize: 22,
+    fontWeight: '700',
+    color: Colors.primary,
   },
   logoAccent: {
     color: Colors.primary,
@@ -234,14 +233,9 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.primary,
     width: 48,
     height: 48,
-    borderRadius: 24,
+    borderRadius: 8,
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: Platform.OS === 'ios' ? 0 : 5,
-    shadowColor: Colors.primary,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 6,
-    elevation: 4,
   },
 });

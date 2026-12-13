@@ -1,27 +1,25 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Image, useWindowDimensions, Platform, Alert, ActivityIndicator } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, Image, useWindowDimensions, Platform, Alert, ActivityIndicator } from 'react-native';
+import { Text } from '@/components/ui/AppText';
 import { Colors } from '@/constants/theme';
 import { Ionicons } from '@expo/vector-icons';
 import { VALORANT_RANKS, RankType } from '@/constants/ranks';
 import { auth, db } from '@/firebaseConfig';
 import { collection, addDoc, serverTimestamp, doc, getDoc, deleteDoc, query, where, onSnapshot } from 'firebase/firestore';
 import { closeLobby } from '@/services/matchService';
-import { ReportModal } from '@/components/ReportModal';
 import { useRouter } from 'expo-router';
-import Animated, { FadeInDown } from 'react-native-reanimated';
-import SpotlightCard from './SpotlightCard';
+import { RankLadder } from '@/components/RankLadder';
 
 interface LobbyCardProps {
   lobbyId: string;
   creatorId: string;
   gameMode: string;
-  missingPlayers: string;
-  roleInfo: string;
+  missingPlayers: number;
+  roles: string[];
   minRank: RankType;
   maxRank: RankType;
   description?: string;
   avatarUrl?: string;
-  index?: number;
   createdAt?: any;
 }
 
@@ -30,17 +28,16 @@ export const LobbyCard = ({
   creatorId,
   gameMode,
   missingPlayers,
-  roleInfo,
+  roles,
   minRank,
   maxRank,
   description,
   avatarUrl,
-  index,
   createdAt
 }: LobbyCardProps) => {
   const router = useRouter();
   const { width } = useWindowDimensions();
-  const isWeb = Platform.OS === 'web' && width >= 768;
+  const isWide = width >= 768;
   const [requestId, setRequestId] = useState<string | null>(null);
   const [requestStatus, setRequestStatus] = useState<'pending' | 'accepted' | 'verified' | null>(null);
   const [isRequesting, setIsRequesting] = useState(false);
@@ -49,7 +46,6 @@ export const LobbyCard = ({
   const [creatorName, setCreatorName] = useState('Yükleniyor...');
   const [creatorPhoto, setCreatorPhoto] = useState<string | null>(null);
   const [creatorRating, setCreatorRating] = useState<string>('Yeni');
-  const [reportModalVisible, setReportModalVisible] = useState(false);
   const [timeLeftStr, setTimeLeftStr] = useState<string>('');
 
   useEffect(() => {
@@ -65,16 +61,16 @@ export const LobbyCard = ({
       const remaining = totalDuration - elapsed;
 
       if (remaining <= 0) {
-        return 'Süresi Doldu';
+        return 'Süresi doldu';
       }
 
       const hours = Math.floor(remaining / (60 * 60 * 1000));
       const minutes = Math.floor((remaining % (60 * 60 * 1000)) / (60 * 1000));
       
       if (hours > 0) {
-        return `${hours}s ${minutes}dk kaldı`;
+        return `${hours} sa ${minutes} dk`;
       } else {
-        return `${minutes}dk kaldı`;
+        return `${minutes} dk`;
       }
     };
 
@@ -139,8 +135,6 @@ export const LobbyCard = ({
     }
   }, [cooldown]);
 
-  const minRankInfo = VALORANT_RANKS[minRank] ?? VALORANT_RANKS.iron;
-  const maxRankInfo = VALORANT_RANKS[maxRank] ?? VALORANT_RANKS.radiant;
 
   const currentUser = auth.currentUser;
   const isOwnLobby = currentUser && currentUser.uid === creatorId;
@@ -238,36 +232,19 @@ export const LobbyCard = ({
     }
   };
 
-  const RankDisplay = () => (
-    <View style={styles.rankContainer}>
-      <Image source={minRankInfo.icon} style={styles.rankIcon} />
-      <Ionicons name="arrow-forward" size={12} color={Colors.gray} style={{ marginHorizontal: 4 }} />
-      <Image source={maxRankInfo.icon} style={styles.rankIcon} />
-    </View>
-  );
+  const isExpired = timeLeftStr === 'Süresi doldu';
+  const lookingFor = `${missingPlayers} kişi`;
+  const rolesText = roles.length ? roles.join(', ') : 'Rol fark etmez';
+  const openProfile = () => router.push({ pathname: '/profile', params: { targetUserId: creatorId } });
 
   const renderActionButton = () => {
-    const isExpired = timeLeftStr === 'Süresi Doldu';
-
-    if (isExpired && !isOwnLobby) {
-      return (
-        <View style={[styles.actionButton, styles.actionButtonDisabled]}>
-          <Text style={[styles.actionButtonText, styles.actionButtonTextDisabled]}>Süresi Doldu</Text>
-        </View>
-      );
-    }
-
     if (isOwnLobby) {
       return (
-        <TouchableOpacity
-          style={[styles.actionButton, styles.closeLobbyBtn]}
-          onPress={handleCloseLobby}
-          disabled={isClosing}
-        >
+        <TouchableOpacity style={[styles.action, styles.actionOutline]} onPress={handleCloseLobby} disabled={isClosing}>
           {isClosing ? (
-            <ActivityIndicator size="small" color="#FF4655" />
+            <ActivityIndicator size="small" color={Colors.primary} />
           ) : (
-            <Text style={styles.closeLobbyText}>{isWeb ? 'Lobiyi Kapat' : 'Kapat'}</Text>
+            <Text style={styles.actionOutlineText}>Lobiyi kapat</Text>
           )}
         </TouchableOpacity>
       );
@@ -275,23 +252,28 @@ export const LobbyCard = ({
 
     if (requestStatus === 'accepted' || requestStatus === 'verified') {
       return (
-        <View style={[styles.actionButton, styles.acceptedBtn]}>
-          <Text style={styles.acceptedBtnText}>Kabul Edildi</Text>
+        <View style={[styles.action, styles.actionAccepted]}>
+          <Ionicons name="checkmark" size={16} color={Colors.success} />
+          <Text style={styles.actionAcceptedText}>Kabul edildi</Text>
+        </View>
+      );
+    }
+
+    if (isExpired) {
+      return (
+        <View style={[styles.action, styles.actionMuted]}>
+          <Text style={styles.actionMutedText}>Süresi doldu</Text>
         </View>
       );
     }
 
     if (requestId && requestStatus === 'pending') {
       return (
-        <TouchableOpacity
-          style={[styles.actionButton, styles.cancelBtn]}
-          onPress={handleCancelRequest}
-          disabled={isRequesting}
-        >
+        <TouchableOpacity style={[styles.action, styles.actionOutline]} onPress={handleCancelRequest} disabled={isRequesting}>
           {isRequesting ? (
-            <ActivityIndicator size="small" color="#FF4655" />
+            <ActivityIndicator size="small" color={Colors.primary} />
           ) : (
-            <Text style={styles.cancelBtnText}>İptal Et</Text>
+            <Text style={styles.actionOutlineText}>İsteği geri al</Text>
           )}
         </TouchableOpacity>
       );
@@ -299,159 +281,88 @@ export const LobbyCard = ({
 
     if (cooldown > 0) {
       return (
-        <View style={[styles.actionButton, styles.cooldownBtn]}>
-          <Text style={styles.cooldownText}>{cooldown}s</Text>
+        <View style={[styles.action, styles.actionMuted]}>
+          <Text style={styles.actionMutedText}>{cooldown} sn bekle</Text>
         </View>
       );
     }
 
     return (
-      <TouchableOpacity
-        style={styles.actionButton}
-        onPress={handleSendRequest}
-        disabled={isRequesting}
-      >
+      <TouchableOpacity style={[styles.action, styles.actionSolid]} onPress={handleSendRequest} disabled={isRequesting}>
         {isRequesting ? (
-          <ActivityIndicator size="small" color={Colors.primary} />
+          <ActivityIndicator size="small" color={Colors.background} />
         ) : (
-          <Text style={styles.actionButtonText}>İstek Gönder</Text>
+          <Text style={styles.actionSolidText}>Katılmak istiyorum</Text>
         )}
       </TouchableOpacity>
     );
   };
 
-  if (isWeb) {
+  const avatar = (size: number) => (
+    <View style={[styles.avatar, { width: size, height: size, borderRadius: size / 2 }]}>
+      {creatorPhoto ? (
+        <Image source={{ uri: `data:image/jpeg;base64,${creatorPhoto}` }} style={{ width: size, height: size }} />
+      ) : (
+        <Ionicons name="person" size={size * 0.5} color={Colors.gray} />
+      )}
+    </View>
+  );
+
+  const leader = (
+    <TouchableOpacity style={styles.leader} onPress={openProfile} accessibilityRole="link">
+      {avatar(isWide ? 36 : 40)}
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <View style={styles.leaderNameRow}>
+          <Text style={styles.leaderName} numberOfLines={1}>{creatorName}</Text>
+          {isOwnLobby && <Text style={styles.ownTag}>Senin lobin</Text>}
+        </View>
+        <View style={styles.ratingRow}>
+          <Ionicons name="star" size={12} color={creatorRating === 'Yeni' ? Colors.gray : Colors.primary} />
+          <Text style={styles.ratingText}>{creatorRating === 'Yeni' ? 'Henüz puan yok' : creatorRating}</Text>
+        </View>
+      </View>
+    </TouchableOpacity>
+  );
+
+  if (isWide) {
     return (
-      <Animated.View 
-        entering={FadeInDown.duration(400).delay(Math.min((index || 0) * 80, 600))}
-      >
-        <SpotlightCard style={styles.webCard as any}>
-          <TouchableOpacity 
-            style={styles.webLeft}
-            onPress={() => {
-              router.push({ pathname: '/profile', params: { targetUserId: creatorId } });
-            }}
-          >
-            <View style={styles.avatarPlaceholderSmall}>
-              {creatorPhoto ? (
-                <Image
-                  source={{ uri: `data:image/jpeg;base64,${creatorPhoto}` }}
-                  style={styles.avatarSmall}
-                />
-              ) : (
-                <Ionicons name="person" size={18} color={Colors.gray} />
-              )}
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.webIdText} numberOfLines={1} ellipsizeMode="tail">{creatorName}</Text>
-              <Text style={styles.webRatingText}>⭐ {creatorRating}</Text>
-            </View>
-          </TouchableOpacity>
-
-          <View style={styles.webCenterLeft}>
-            <View style={[styles.row, { flexWrap: 'wrap' }]}>
-              <View style={styles.webModeBadge}>
-                <Text style={styles.webModeText}>{gameMode}</Text>
-              </View>
-              <View style={styles.missingBadgeSmall}>
-                <Text style={styles.missingTextSmall}>{missingPlayers}</Text>
-              </View>
-              {!!timeLeftStr && (
-                <View style={styles.timeBadgeSmall}>
-                  <Ionicons name="time-outline" size={12} color={Colors.primary} />
-                  <Text style={styles.timeTextSmall}>{timeLeftStr}</Text>
-                </View>
-              )}
-              <Text style={[styles.webRoleText, { flex: 1 }]} numberOfLines={1} ellipsizeMode="tail">{roleInfo}</Text>
-            </View>
-            {!!description && <Text style={styles.descriptionText} numberOfLines={1}>{description}</Text>}
-          </View>
-
-          <View style={styles.webCenterRight}>
-            <RankDisplay />
-          </View>
-
-          <View style={styles.webRight}>
-            {renderActionButton()}
-          </View>
-        </SpotlightCard>
-      </Animated.View>
+      <View style={[styles.row, isOwnLobby && styles.rowOwn]}>
+        <View style={{ flex: 2.2, minWidth: 0 }}>{leader}</View>
+        <View style={{ flex: 1.3, minWidth: 0 }}>
+          <Text style={styles.cellStrong} numberOfLines={1}>{gameMode}</Text>
+          <Text style={styles.cellMuted}>{lookingFor}</Text>
+        </View>
+        <View style={{ flex: 2.4, minWidth: 0 }}>
+          <RankLadder minRank={minRank} maxRank={maxRank} compact />
+        </View>
+        <View style={{ flex: 1.6, minWidth: 0 }}>
+          <Text style={styles.cellText} numberOfLines={1}>{rolesText}</Text>
+          {!!description && <Text style={styles.cellMuted} numberOfLines={1}>{description}</Text>}
+        </View>
+        <View style={styles.rowEnd}>
+          <Text style={[styles.timeText, isExpired && { color: Colors.gray }]}>{timeLeftStr}</Text>
+          {renderActionButton()}
+        </View>
+      </View>
     );
   }
 
   return (
-    <>
-      <Animated.View 
-        entering={FadeInDown.duration(400).delay(Math.min((index || 0) * 80, 600))}
-        style={styles.card}
-      >
-        <TouchableOpacity 
-          style={styles.leftSection}
-          onPress={() => {
-            router.push({ pathname: '/profile', params: { targetUserId: creatorId } });
-          }}
-        >
-          <View style={styles.avatarPlaceholder}>
-            {creatorPhoto ? (
-              <Image
-                source={{ uri: `data:image/jpeg;base64,${creatorPhoto}` }}
-                style={styles.avatar}
-              />
-            ) : (
-              <Ionicons name="person" size={24} color={Colors.gray} />
-            )}
-          </View>
-          <View style={styles.ratingBadge}>
-            <Text style={styles.ratingText}>⭐ {creatorRating}</Text>
-          </View>
-        </TouchableOpacity>
-
-        <View style={styles.middleSection}>
-          <TouchableOpacity 
-            onPress={() => {
-              router.push({ pathname: '/profile', params: { targetUserId: creatorId } });
-            }}
-          >
-            <Text style={styles.mobileNameText} numberOfLines={1} ellipsizeMode="tail">{creatorName}</Text>
-          </TouchableOpacity>
-          <View style={styles.mobileBadgesRow}>
-            <View style={styles.mobileModeBadge}>
-              <Text style={styles.mobileModeText}>{gameMode}</Text>
-            </View>
-            {!!timeLeftStr && (
-              <View style={styles.mobileTimeBadge}>
-                <Ionicons name="time-outline" size={12} color={Colors.primary} />
-                <Text style={styles.mobileTimeText}>{timeLeftStr}</Text>
-              </View>
-            )}
-          </View>
-          <View style={[styles.row, { flexWrap: 'wrap' }]}>
-            <Text style={styles.missingPlayersText}>{missingPlayers}</Text>
-            <Text style={[styles.roleTextMobile, { flex: 1 }]} numberOfLines={1} ellipsizeMode="tail"> • {roleInfo}</Text>
-          </View>
-
-          {!!description && (
-            <Text style={styles.descriptionTextMobile} numberOfLines={2}>
-              {`"${description}"`}
-            </Text>
-          )}
-
-          <View style={styles.rankWrapperMobile}>
-            <RankDisplay />
-          </View>
-        </View>
-
-        <View style={styles.rightSection}>
-          {renderActionButton()}
-        </View>
-      </Animated.View>
-
-      <ReportModal
-        visible={reportModalVisible}
-        onClose={() => setReportModalVisible(false)}
-        reportedUserId={creatorId}
-      />
-    </>
+    <View style={[styles.card, isOwnLobby && styles.rowOwn]}>
+      <View style={styles.cardTop}>
+        {leader}
+        <Text style={[styles.timeText, isExpired && { color: Colors.gray }]}>{timeLeftStr}</Text>
+      </View>
+      <Text style={styles.cardTitle}>
+        {gameMode}, {lookingFor} aranıyor
+      </Text>
+      <Text style={styles.cellText} numberOfLines={1}>{rolesText}</Text>
+      {!!description && <Text style={styles.cardDescription} numberOfLines={2}>{description}</Text>}
+      <View style={styles.cardLadder}>
+        <RankLadder minRank={minRank} maxRank={maxRank} compact />
+      </View>
+      {renderActionButton()}
+    </View>
   );
 };
 
@@ -459,309 +370,152 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 16,
+    paddingHorizontal: 20,
+    paddingVertical: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.border,
   },
-  rankContainer: {
+  rowOwn: {
+    borderLeftWidth: 3,
+    borderLeftColor: Colors.primary,
+  },
+  rowEnd: {
+    width: 168,
+    alignItems: 'flex-end',
+    gap: 8,
+  },
+  leader: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.03)',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 6,
+    gap: 12,
+    flex: 1,
+    minWidth: 0,
   },
-  rankIcon: {
-    width: 24,
-    height: 24,
-    resizeMode: 'contain',
+  leaderNameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
-  descriptionText: {
-    color: Colors.gray,
-    fontSize: 12,
-    fontStyle: 'italic',
-    marginTop: 4,
+  leaderName: {
+    color: Colors.text,
+    fontSize: 16,
+    fontWeight: '600',
+    flexShrink: 1,
   },
-  descriptionTextMobile: {
-    color: Colors.gray,
-    fontSize: 12,
-    fontStyle: 'italic',
-    marginVertical: 6,
-  },
-  missingBadgeSmall: {
-    backgroundColor: 'rgba(0, 255, 135, 0.1)',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 4,
-    marginRight: 8,
-  },
-  missingTextSmall: {
+  ownTag: {
     color: Colors.primary,
     fontSize: 12,
-    fontWeight: '800',
+    fontWeight: '600',
   },
-  webCard: {
-    backgroundColor: Colors.surface,
-    borderRadius: 8,
-    paddingHorizontal: 20,
-    height: 90,
+  ratingRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 12,
-    width: '100%',
+    gap: 4,
+    marginTop: 2,
+  },
+  ratingText: {
+    color: Colors.gray,
+    fontSize: 13,
+  },
+  avatar: {
+    backgroundColor: Colors.background,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.05)',
+    borderColor: Colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
   },
-  webLeft: {
+  cellStrong: {
+    color: Colors.text,
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  cellText: {
+    color: Colors.text,
+    fontSize: 14,
+  },
+  cellMuted: {
+    color: Colors.gray,
+    fontSize: 13,
+    marginTop: 2,
+  },
+  timeText: {
+    color: Colors.text,
+    fontSize: 13,
+    fontWeight: '500',
+  },
+  action: {
+    height: 36,
+    minWidth: 120,
+    paddingHorizontal: 14,
+    borderRadius: 6,
     flexDirection: 'row',
     alignItems: 'center',
-    width: 180,
-    gap: 12,
-  },
-  webCenterLeft: {
-    flex: 1,
     justifyContent: 'center',
+    gap: 6,
   },
-  webCenterRight: {
-    width: 120,
-    alignItems: 'center',
+  actionSolid: {
+    backgroundColor: Colors.primary,
   },
-  webRight: {
-    width: 140,
-    alignItems: 'flex-end',
-  },
-  avatarPlaceholderSmall: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: '#2A2E33',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  avatarSmall: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-  },
-  webIdText: {
-    color: Colors.text,
+  actionSolidText: {
+    color: Colors.background,
     fontSize: 14,
     fontWeight: '700',
   },
-  webRatingText: {
-    color: Colors.gray,
-    fontSize: 12,
+  actionOutline: {
+    borderWidth: 1,
+    borderColor: Colors.border,
   },
-  webRoleText: {
+  actionOutlineText: {
     color: Colors.text,
     fontSize: 14,
     fontWeight: '600',
+  },
+  actionAccepted: {
+    borderWidth: 1,
+    borderColor: Colors.success,
+  },
+  actionAcceptedText: {
+    color: Colors.success,
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  actionMuted: {
+    backgroundColor: Colors.background,
+  },
+  actionMutedText: {
+    color: Colors.gray,
+    fontSize: 14,
+    fontWeight: '500',
   },
   card: {
     backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.border,
     borderRadius: 8,
     padding: 16,
+    marginBottom: 12,
+    gap: 6,
+  },
+  cardTop: {
     flexDirection: 'row',
     alignItems: 'flex-start',
+    gap: 12,
+    marginBottom: 8,
+  },
+  cardTitle: {
+    color: Colors.text,
+    fontSize: 17,
+    fontWeight: '600',
+  },
+  cardDescription: {
+    color: Colors.gray,
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  cardLadder: {
+    marginTop: 8,
     marginBottom: 12,
-    width: '100%',
-  },
-  leftSection: {
-    alignItems: 'center',
-    marginRight: 16,
-    paddingTop: 4, // Align with the start of the text
-  },
-  avatarPlaceholder: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: '#2A2E33',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  avatar: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-  },
-  ratingBadge: {
-    backgroundColor: 'rgba(255, 255, 255, 0.05)',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 4,
-  },
-  ratingText: {
-    color: Colors.text,
-    fontSize: 10,
-    fontWeight: '600',
-  },
-  middleSection: {
-    flex: 1,
-  },
-  mobileNameText: {
-    color: Colors.text,
-    fontSize: 14,
-    fontWeight: '700',
-    marginBottom: 4,
-  },
-  missingPlayersText: {
-    color: Colors.primary,
-    fontSize: 16,
-    fontWeight: '800',
-  },
-  roleTextMobile: {
-    color: Colors.text,
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  rankWrapperMobile: {
-    alignSelf: 'flex-start',
-    marginTop: 4,
-  },
-  rightSection: {
-    marginLeft: 12,
-    paddingTop: 4,
-  },
-  actionButton: {
-    borderWidth: 1,
-    borderColor: Colors.primary,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 6,
-  },
-  actionButtonText: {
-    color: Colors.primary,
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  actionButtonDisabled: {
-    borderColor: Colors.gray,
-    backgroundColor: 'rgba(255,255,255,0.05)',
-  },
-  actionButtonTextDisabled: {
-    color: Colors.gray,
-  },
-  ownLobbyBadge: {
-    backgroundColor: 'rgba(255,255,255,0.1)',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 6,
-  },
-  ownLobbyText: {
-    color: Colors.text,
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  closeLobbyBtn: {
-    borderColor: '#FF4655',
-    backgroundColor: 'rgba(255, 70, 85, 0.05)',
-  },
-  closeLobbyText: {
-    color: '#FF4655',
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  cancelBtn: {
-    borderColor: '#FF4655',
-    backgroundColor: 'rgba(255,255,255,0.05)',
-  },
-  cancelBtnText: {
-    color: '#FF4655',
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  cooldownBtn: {
-    borderColor: Colors.gray,
-    backgroundColor: 'rgba(255,255,255,0.05)',
-  },
-  cooldownText: {
-    color: Colors.gray,
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  webModeBadge: {
-    backgroundColor: 'rgba(255, 70, 85, 0.15)',
-    paddingHorizontal: 6,
-    paddingVertical: 1,
-    borderRadius: 4,
-    marginRight: 8,
-    borderWidth: 1,
-    borderColor: '#FF4655',
-  },
-  webModeText: {
-    color: '#FF4655',
-    fontSize: 10,
-    fontWeight: '700',
-  },
-  mobileModeBadge: {
-    backgroundColor: 'rgba(255, 70, 85, 0.15)',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 4,
-    borderWidth: 1,
-    borderColor: '#FF4655',
-  },
-  mobileModeText: {
-    color: '#FF4655',
-    fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 0.5,
-    textTransform: 'uppercase',
-  },
-  timeBadgeSmall: {
-    backgroundColor: 'rgba(0, 255, 135, 0.08)',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 4,
-    marginRight: 8,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    borderWidth: 1,
-    borderColor: 'rgba(0, 255, 135, 0.15)',
-  },
-  timeTextSmall: {
-    color: Colors.primary,
-    fontSize: 12,
-    fontWeight: '800',
-  },
-  mobileBadgesRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: 8,
-    marginBottom: 8,
-  },
-  mobileTimeBadge: {
-    backgroundColor: 'rgba(0, 255, 135, 0.08)',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 4,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    borderWidth: 1,
-    borderColor: 'rgba(0, 255, 135, 0.15)',
-  },
-  mobileTimeText: {
-    color: Colors.primary,
-    fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 0.5,
-    textTransform: 'uppercase',
-  },
-  acceptedBtn: {
-    borderColor: Colors.primary,
-    backgroundColor: 'rgba(0, 255, 135, 0.08)',
-  },
-  acceptedBtnText: {
-    color: Colors.primary,
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  reportFlagBtn: {
-    position: 'absolute',
-    top: 12,
-    right: 12,
-    padding: 6,
-    zIndex: 10,
   },
 });
